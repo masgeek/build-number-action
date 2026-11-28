@@ -1,6 +1,6 @@
-# fuelrod-release-action
+# build-number-action
 
-A GitHub Action that reads or increments an app's build number on a Fuelrod admin instance, so mobile (or any) build workflows get a monotonically increasing build number without hand-written `curl` calls.
+A GitHub Action that reads or increments an app's build number from a build-number server, so mobile (or any) build workflows get a monotonically increasing build number without hand-written `curl` calls.
 
 - **No glue scripts:** one step returns `build-number` (and `min-build`) as outputs.
 - **Safe by default:** HTTPS only, the API key is masked and never printed, redirects are not followed, and increments are never retried in a way that could skip a number.
@@ -8,9 +8,7 @@ A GitHub Action that reads or increments an app's build number on a Fuelrod admi
 
 ## Requirements
 
-- A Fuelrod server that exposes the app-release endpoints:
-  - `GET  {base-url}/app-releases/{app}` (public, read-only)
-  - `POST {base-url}/app-releases/{app}/update` (needs an API key)
+- A server that implements the [endpoint contract](#endpoint-contract) below. It targets Fuelrod-compatible build-number endpoints, and any service that follows the contract works.
 - For `increment`: an API key that has the **`ci-release`** ability, sent as the `X-Api-Key` header.
 - The app must already exist on the server.
 
@@ -18,21 +16,43 @@ A GitHub Action that reads or increments an app's build number on a Fuelrod admi
 
 ```yaml
 - id: build
-  uses: masgeek/fuelrod-release-action@v1
+  uses: masgeek/build-number-action@v1
   with:
-    base-url: ${{ vars.FUELROD_URL }}
+    base-url: ${{ vars.BUILD_NUMBER_URL }}
     app: android
     operation: increment
-    api-key: ${{ secrets.FUELROD_CI_KEY }}
+    api-key: ${{ secrets.BUILD_NUMBER_API_KEY }}
 
 - run: echo "Building #${{ steps.build.outputs.build-number }}"
 ```
+
+## Endpoint contract
+
+Anyone can implement a compatible server. `{app}` matches `[A-Za-z0-9_.-]{1,100}` and is compared case-insensitively.
+
+| | Read | Increment |
+|---|---|---|
+| Request | `GET {base-url}/app-releases/{app}` | `POST {base-url}/app-releases/{app}/update` |
+| Auth | none | header `X-Api-Key: <key>` with the `ci-release` ability |
+| Success | `200` JSON object | `200` JSON object (the new state; the bump must be atomic) |
+
+Success body (flat object, no envelope):
+
+```json
+{ "app": "android", "build_number": 42, "min_build": 40, "updated_at": "2026-11-28T10:00:00+00:00" }
+```
+
+- `build_number`: required non-negative integer.
+- `min_build`: non-negative integer or `null` (`null` means no forced update).
+- `app` and `updated_at`: informational strings.
+
+Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown app, `401` for a missing key, `403` for a key without the ability, `429` when throttled (it must not have processed the request). The client sends `Accept: application/json` and never follows redirects.
 
 ## Inputs
 
 | Input | Required | Default | Description |
 |---|---|---|---|
-| `base-url` | yes | | Server base URL, e.g. `https://fuelrod.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
+| `base-url` | yes | | Server base URL, e.g. `https://builds.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
 | `app` | yes | | App name as registered on the server. Case-insensitive; must match `[A-Za-z0-9_.-]{1,100}`. |
 | `operation` | no | `get` | `get` or `increment` (case-insensitive). |
 | `api-key` | for `increment` | | API key with the `ci-release` ability. Store it as a secret. |
@@ -67,12 +87,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: build
-        uses: masgeek/fuelrod-release-action@v1
+        uses: masgeek/build-number-action@v1
         with:
-          base-url: ${{ vars.FUELROD_URL }}
+          base-url: ${{ vars.BUILD_NUMBER_URL }}
           app: android
           operation: increment
-          api-key: ${{ secrets.FUELROD_CI_KEY }}
+          api-key: ${{ secrets.BUILD_NUMBER_API_KEY }}
 
       - uses: actions/setup-java@v4
         with:

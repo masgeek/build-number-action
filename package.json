@@ -1,8 +1,8 @@
 {
-  "name": "fuelrod-release-action",
+  "name": "build-number-action",
   "version": "1.0.0",
   "private": true,
-  "description": "Read or increment an app build number on a Fuelrod admin instance.",
+  "description": "Read or increment an app build number via a Fuelrod-compatible build-number endpoint.",
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {

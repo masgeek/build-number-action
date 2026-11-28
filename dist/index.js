@@ -1,24 +1,24 @@
 // src/main.ts
 import { appendFileSync } from "node:fs";
 
-// src/fuelrod.ts
-var FuelrodError = class extends Error {
+// src/build-number.ts
+var BuildNumberError = class extends Error {
 };
 var APP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
 var LOOPBACK_HTTP_RE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/;
 var NOT_PROCESSED = /* @__PURE__ */ new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"]);
 function validate(o) {
   const op = o.operation.trim().toLowerCase();
-  if (op !== "get" && op !== "increment") throw new FuelrodError("operation must be 'get' or 'increment'");
-  if (!o.baseUrl) throw new FuelrodError("base-url is required");
-  if (!o.app) throw new FuelrodError("app is required");
-  if (!APP_RE.test(o.app)) throw new FuelrodError("app must match [A-Za-z0-9_.-]{1,100}");
+  if (op !== "get" && op !== "increment") throw new BuildNumberError("operation must be 'get' or 'increment'");
+  if (!o.baseUrl) throw new BuildNumberError("base-url is required");
+  if (!o.app) throw new BuildNumberError("app is required");
+  if (!APP_RE.test(o.app)) throw new BuildNumberError("app must match [A-Za-z0-9_.-]{1,100}");
   const base = o.baseUrl.trim().replace(/\/+$/, "");
   if (!/^https:\/\/[^/\s]+/.test(base) && !LOOPBACK_HTTP_RE.test(base))
-    throw new FuelrodError("base-url must be an https:// URL");
+    throw new BuildNumberError("base-url must be an https:// URL");
   if (op === "increment") {
-    if (!o.apiKey) throw new FuelrodError("api-key is required for increment");
-    if (/[\r\n]/.test(o.apiKey)) throw new FuelrodError("api-key contains invalid characters");
+    if (!o.apiKey) throw new BuildNumberError("api-key is required for increment");
+    if (/[\r\n]/.test(o.apiKey)) throw new BuildNumberError("api-key contains invalid characters");
   }
   const url = `${base}/app-releases/${o.app}${op === "increment" ? "/update" : ""}`;
   return { op, url };
@@ -41,15 +41,15 @@ function parseRelease(text) {
   try {
     j = JSON.parse(text);
   } catch {
-    throw new FuelrodError("Response from Fuelrod was not JSON (HTTP 200); check base-url");
+    throw new BuildNumberError("Response from the server was not JSON (HTTP 200); check base-url");
   }
   if (typeof j !== "object" || j === null || Array.isArray(j))
-    throw new FuelrodError("Response from Fuelrod was not a JSON object (HTTP 200); check base-url");
+    throw new BuildNumberError("Response from the server was not a JSON object (HTTP 200); check base-url");
   const r = j;
   const isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
-  if (!isInt(r.build_number)) throw new FuelrodError("Unexpected response: build_number missing or not an integer");
+  if (!isInt(r.build_number)) throw new BuildNumberError("Unexpected response: build_number missing or not an integer");
   if (r.min_build != null && !isInt(r.min_build))
-    throw new FuelrodError("Unexpected response: min_build is not an integer");
+    throw new BuildNumberError("Unexpected response: min_build is not an integer");
   const clean = (v, re, n) => typeof v === "string" ? v.replace(re, "").slice(0, n) : "";
   return {
     app: clean(r.app, /[^A-Za-z0-9_.-]/g, 100),
@@ -58,7 +58,7 @@ function parseRelease(text) {
     updatedAt: clean(r.updated_at, /[^A-Za-z0-9:.+_ T-]/g, 64)
   };
 }
-async function callFuelrod(o, log = () => {
+async function callBuildNumber(o, log = () => {
 }) {
   const { op, url } = validate(o);
   const maxAttempts = o.maxAttempts ?? 3;
@@ -93,22 +93,22 @@ async function callFuelrod(o, log = () => {
       await sleep(delay * attempt);
       continue;
     }
-    if (failure) throw new FuelrodError(`Could not reach Fuelrod for ${label}: ${failure}`);
+    if (failure) throw new BuildNumberError(`Could not reach the server for ${label}: ${failure}`);
     switch (true) {
       case status === 200:
         return parseRelease(text);
       case (status === 401 || status === 403):
-        throw new FuelrodError(
-          `Fuelrod rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
+        throw new BuildNumberError(
+          `The server rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
         );
       case status === 404:
-        throw new FuelrodError(`Fuelrod does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`);
+        throw new BuildNumberError(`The server does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`);
       case status === 429:
-        throw new FuelrodError(`Fuelrod throttled the request (HTTP 429) after ${attempt} attempts`);
+        throw new BuildNumberError(`The server throttled the request (HTTP 429) after ${attempt} attempts`);
       case (status >= 300 && status < 400):
-        throw new FuelrodError(`Fuelrod redirected (HTTP ${status}); check base-url (not followed)`);
+        throw new BuildNumberError(`The server redirected (HTTP ${status}); check base-url (not followed)`);
       default:
-        throw new FuelrodError(`Fuelrod returned HTTP ${status} for ${label}${serverMessage(text)}`);
+        throw new BuildNumberError(`The server returned HTTP ${status} for ${label}${serverMessage(text)}`);
     }
   }
 }
@@ -119,14 +119,14 @@ var escape = (s) => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, 
 async function run() {
   const apiKey = process.env["INPUT_API-KEY"] ?? "";
   if (apiKey) console.log(`::add-mask::${escape(apiKey)}`);
-  const r = await callFuelrod(
+  const r = await callBuildNumber(
     {
       baseUrl: input("base-url"),
       app: input("app"),
       operation: input("operation") || "get",
       apiKey: apiKey.trim() || void 0,
-      maxAttempts: Number(process.env.FUELROD_MAX_ATTEMPTS) || void 0,
-      retryDelayMs: process.env.FUELROD_RETRY_DELAY_MS ? Number(process.env.FUELROD_RETRY_DELAY_MS) : void 0
+      maxAttempts: Number(process.env.BUILD_NUMBER_MAX_ATTEMPTS) || void 0,
+      retryDelayMs: process.env.BUILD_NUMBER_RETRY_DELAY_MS ? Number(process.env.BUILD_NUMBER_RETRY_DELAY_MS) : void 0
     },
     (m) => console.error(m)
   );
@@ -144,7 +144,7 @@ app=${r.app}
   console.log(`Build number: ${r.buildNumber}${r.minBuild != null ? ` (min supported: ${r.minBuild})` : ""}`);
 }
 run().catch((e) => {
-  const msg = e instanceof FuelrodError ? e.message : `Unexpected error: ${e.message}`;
+  const msg = e instanceof BuildNumberError ? e.message : `Unexpected error: ${e.message}`;
   console.log(`::error::${escape(msg)}`);
   process.exitCode = 1;
 });

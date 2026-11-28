@@ -1,4 +1,4 @@
-// Core logic: validate inputs, call Fuelrod, return a typed result. No side effects on the runner.
+// Core logic: validate inputs, call the server, return a typed result. No side effects on the runner.
 
 export type Operation = 'get' | 'increment'
 
@@ -19,7 +19,7 @@ export interface Release {
   updatedAt: string
 }
 
-export class FuelrodError extends Error {}
+export class BuildNumberError extends Error {}
 
 const APP_RE = /^[A-Za-z0-9_.-]{1,100}$/
 const LOOPBACK_HTTP_RE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/
@@ -28,16 +28,16 @@ const NOT_PROCESSED = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUN
 
 export function validate(o: Options): { op: Operation; url: string } {
   const op = o.operation.trim().toLowerCase()
-  if (op !== 'get' && op !== 'increment') throw new FuelrodError("operation must be 'get' or 'increment'")
-  if (!o.baseUrl) throw new FuelrodError('base-url is required')
-  if (!o.app) throw new FuelrodError('app is required')
-  if (!APP_RE.test(o.app)) throw new FuelrodError('app must match [A-Za-z0-9_.-]{1,100}')
+  if (op !== 'get' && op !== 'increment') throw new BuildNumberError("operation must be 'get' or 'increment'")
+  if (!o.baseUrl) throw new BuildNumberError('base-url is required')
+  if (!o.app) throw new BuildNumberError('app is required')
+  if (!APP_RE.test(o.app)) throw new BuildNumberError('app must match [A-Za-z0-9_.-]{1,100}')
   const base = o.baseUrl.trim().replace(/\/+$/, '')
   if (!/^https:\/\/[^/\s]+/.test(base) && !LOOPBACK_HTTP_RE.test(base))
-    throw new FuelrodError('base-url must be an https:// URL')
+    throw new BuildNumberError('base-url must be an https:// URL')
   if (op === 'increment') {
-    if (!o.apiKey) throw new FuelrodError('api-key is required for increment')
-    if (/[\r\n]/.test(o.apiKey)) throw new FuelrodError('api-key contains invalid characters')
+    if (!o.apiKey) throw new BuildNumberError('api-key is required for increment')
+    if (/[\r\n]/.test(o.apiKey)) throw new BuildNumberError('api-key contains invalid characters')
   }
   const url = `${base}/app-releases/${o.app}${op === 'increment' ? '/update' : ''}`
   return { op, url }
@@ -66,15 +66,15 @@ export function parseRelease(text: string): Release {
   try {
     j = JSON.parse(text)
   } catch {
-    throw new FuelrodError('Response from Fuelrod was not JSON (HTTP 200); check base-url')
+    throw new BuildNumberError('Response from the server was not JSON (HTTP 200); check base-url')
   }
   if (typeof j !== 'object' || j === null || Array.isArray(j))
-    throw new FuelrodError('Response from Fuelrod was not a JSON object (HTTP 200); check base-url')
+    throw new BuildNumberError('Response from the server was not a JSON object (HTTP 200); check base-url')
   const r = j as Record<string, unknown>
   const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
-  if (!isInt(r.build_number)) throw new FuelrodError('Unexpected response: build_number missing or not an integer')
+  if (!isInt(r.build_number)) throw new BuildNumberError('Unexpected response: build_number missing or not an integer')
   if (r.min_build != null && !isInt(r.min_build))
-    throw new FuelrodError('Unexpected response: min_build is not an integer')
+    throw new BuildNumberError('Unexpected response: min_build is not an integer')
   const clean = (v: unknown, re: RegExp, n: number) => (typeof v === 'string' ? v.replace(re, '').slice(0, n) : '')
   return {
     app: clean(r.app, /[^A-Za-z0-9_.-]/g, 100),
@@ -84,7 +84,7 @@ export function parseRelease(text: string): Release {
   }
 }
 
-export async function callFuelrod(o: Options, log: (m: string) => void = () => {}): Promise<Release> {
+export async function callBuildNumber(o: Options, log: (m: string) => void = () => {}): Promise<Release> {
   const { op, url } = validate(o)
   const maxAttempts = o.maxAttempts ?? 3
   const delay = o.retryDelayMs ?? 2000
@@ -120,22 +120,22 @@ export async function callFuelrod(o: Options, log: (m: string) => void = () => {
       await sleep(delay * attempt)
       continue
     }
-    if (failure) throw new FuelrodError(`Could not reach Fuelrod for ${label}: ${failure}`)
+    if (failure) throw new BuildNumberError(`Could not reach the server for ${label}: ${failure}`)
     switch (true) {
       case status === 200:
         return parseRelease(text)
       case status === 401 || status === 403:
-        throw new FuelrodError(
-          `Fuelrod rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
+        throw new BuildNumberError(
+          `The server rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
         )
       case status === 404:
-        throw new FuelrodError(`Fuelrod does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`)
+        throw new BuildNumberError(`The server does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`)
       case status === 429:
-        throw new FuelrodError(`Fuelrod throttled the request (HTTP 429) after ${attempt} attempts`)
+        throw new BuildNumberError(`The server throttled the request (HTTP 429) after ${attempt} attempts`)
       case status >= 300 && status < 400:
-        throw new FuelrodError(`Fuelrod redirected (HTTP ${status}); check base-url (not followed)`)
+        throw new BuildNumberError(`The server redirected (HTTP ${status}); check base-url (not followed)`)
       default:
-        throw new FuelrodError(`Fuelrod returned HTTP ${status} for ${label}${serverMessage(text)}`)
+        throw new BuildNumberError(`The server returned HTTP ${status} for ${label}${serverMessage(text)}`)
     }
   }
 }

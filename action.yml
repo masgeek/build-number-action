@@ -1,14 +1,14 @@
-name: Fuelrod app release
-description: Read or increment an app build number on a Fuelrod admin instance (no curl in your workflow).
+name: Build number
+description: Read or increment an app build number via a Fuelrod-compatible build-number endpoint (no curl in your workflow).
 branding:
   icon: hash
   color: green
 inputs:
   base-url:
-    description: Fuelrod base URL, e.g. https://admin.example.com (https only)
+    description: Base URL of the build-number server, e.g. https://admin.example.com (https only)
     required: true
   app:
-    description: App name as registered under /admin/app-releases (case-insensitive; [A-Za-z0-9_.-]{1,100})
+    description: App name as registered on the server (case-insensitive; [A-Za-z0-9_.-]{1,100})
     required: true
   operation:
     description: "get (read current build) or increment (bump and return the new build)"
@@ -23,7 +23,7 @@ outputs:
   min-build:
     description: Minimum supported build, empty if there is no forced update
   updated-at:
-    description: Timestamp of the last change reported by Fuelrod
+    description: Timestamp of the last change reported by the server
   app:
     description: App name as stored on the server
 runs:
