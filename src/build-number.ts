@@ -1,5 +1,8 @@
 // Core logic: validate inputs, call the server, return a typed result. No side effects on the runner.
 
+import pRetry from 'p-retry'
+import * as v from 'valibot'
+
 export type Operation = 'get' | 'increment'
 
 export interface Options {
@@ -55,11 +58,17 @@ function serverMessage(text: string): string {
 }
 
 function errCode(e: unknown): string {
-  const c = (e as { cause?: { code?: string }; code?: string })
+  const c = e as { cause?: { code?: string }; code?: string }
   return c?.cause?.code ?? c?.code ?? ''
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const nonNegInt = v.pipe(v.number(), v.integer(), v.minValue(0))
+const ReleaseSchema = v.object({
+  build_number: nonNegInt,
+  min_build: v.nullish(nonNegInt),
+  app: v.optional(v.string()),
+  updated_at: v.optional(v.string())
+})
 
 export function parseRelease(text: string): Release {
   let j: unknown
@@ -70,34 +79,47 @@ export function parseRelease(text: string): Release {
   }
   if (typeof j !== 'object' || j === null || Array.isArray(j))
     throw new BuildNumberError('Response from the server was not a JSON object (HTTP 200); check base-url')
-  const r = j as Record<string, unknown>
-  const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
-  if (!isInt(r.build_number)) throw new BuildNumberError('Unexpected response: build_number missing or not an integer')
-  if (r.min_build != null && !isInt(r.min_build))
-    throw new BuildNumberError('Unexpected response: min_build is not an integer')
-  const clean = (v: unknown, re: RegExp, n: number) => (typeof v === 'string' ? v.replace(re, '').slice(0, n) : '')
+  const parsed = v.safeParse(ReleaseSchema, j)
+  if (!parsed.success) {
+    const key = parsed.issues[0]?.path?.[0]?.key
+    throw new BuildNumberError(`Unexpected response: ${String(key ?? 'body')} is missing or invalid`)
+  }
+  const r = parsed.output
+  const clean = (value: string | undefined, re: RegExp, n: number) => (value ?? '').replace(re, '').slice(0, n)
   return {
     app: clean(r.app, /[^A-Za-z0-9_.-]/g, 100),
     buildNumber: r.build_number,
-    minBuild: r.min_build == null ? null : (r.min_build as number),
+    minBuild: r.min_build ?? null,
     updatedAt: clean(r.updated_at, /[^A-Za-z0-9:.+_ T-]/g, 64)
+  }
+}
+
+/** A failed attempt. `retryable` is false when repeating the request could apply it twice. */
+class Attempt extends Error {
+  readonly status: number
+  readonly failure: string
+  readonly retryable: boolean
+  readonly text: string
+  constructor(status: number, failure: string, retryable: boolean, text = '') {
+    super(failure || `HTTP ${status}`)
+    this.status = status
+    this.failure = failure
+    this.retryable = retryable
+    this.text = text
   }
 }
 
 export async function callBuildNumber(o: Options, log: (m: string) => void = () => {}): Promise<Release> {
   const { op, url } = validate(o)
-  const maxAttempts = o.maxAttempts ?? 3
-  const delay = o.retryDelayMs ?? 2000
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (op === 'increment') headers['X-Api-Key'] = o.apiKey as string
   const method = op === 'get' ? 'GET' : 'POST'
   const label = `${op} ${o.app}`
+  const maxAttempts = o.maxAttempts ?? 3
 
-  for (let attempt = 1; ; attempt++) {
-    let status = 0
-    let text = ''
-    let failure = ''
-    let retry = false
+  const once = async (): Promise<{ status: number; text: string }> => {
+    let status: number
+    let text: string
     try {
       const res = await fetch(url, {
         method,
@@ -107,35 +129,48 @@ export async function callBuildNumber(o: Options, log: (m: string) => void = () 
       })
       status = res.status
       text = await res.text()
-      // 429: throttled before processing. 5xx: ambiguous, so only safe to retry reads.
-      retry = status === 429 || (op === 'get' && [500, 502, 503, 504].includes(status))
     } catch (e) {
       const code = errCode(e)
-      failure = code || (e as Error).name || 'error'
       // Timeouts/resets are ambiguous: an increment may have been applied.
-      retry = NOT_PROCESSED.has(code) || op === 'get'
+      throw new Attempt(0, code || (e as Error).name || 'error', NOT_PROCESSED.has(code) || op === 'get')
     }
-    if (retry && attempt < maxAttempts) {
-      log(`Attempt ${attempt} failed (${failure || 'HTTP ' + status}); retrying`)
-      await sleep(delay * attempt)
-      continue
-    }
-    if (failure) throw new BuildNumberError(`Could not reach the server for ${label}: ${failure}`)
-    switch (true) {
-      case status === 200:
-        return parseRelease(text)
-      case status === 401 || status === 403:
-        throw new BuildNumberError(
-          `The server rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
-        )
-      case status === 404:
-        throw new BuildNumberError(`The server does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`)
-      case status === 429:
-        throw new BuildNumberError(`The server throttled the request (HTTP 429) after ${attempt} attempts`)
-      case status >= 300 && status < 400:
-        throw new BuildNumberError(`The server redirected (HTTP ${status}); check base-url (not followed)`)
-      default:
-        throw new BuildNumberError(`The server returned HTTP ${status} for ${label}${serverMessage(text)}`)
-    }
+    // 429: throttled before processing. 5xx: ambiguous, so only safe to retry reads.
+    if (status === 429) throw new Attempt(status, '', true, text)
+    if (op === 'get' && [500, 502, 503, 504].includes(status)) throw new Attempt(status, '', true, text)
+    return { status, text }
+  }
+
+  let res: { status: number; text: string }
+  try {
+    res = await pRetry(once, {
+      retries: maxAttempts - 1,
+      minTimeout: o.retryDelayMs ?? 2000,
+      factor: 2,
+      shouldRetry: ({ error }) => error instanceof Attempt && error.retryable,
+      onFailedAttempt: ({ error, attemptNumber }) => log(`Attempt ${attemptNumber} failed (${error.message}); retrying`)
+    })
+  } catch (e) {
+    if (!(e instanceof Attempt)) throw e
+    if (e.status === 429)
+      throw new BuildNumberError(`The server throttled the request (HTTP 429) after ${maxAttempts} attempts`)
+    if (e.status)
+      throw new BuildNumberError(`The server returned HTTP ${e.status} for ${label}${serverMessage(e.text)}`)
+    throw new BuildNumberError(`Could not reach the server for ${label}: ${e.failure}`)
+  }
+
+  const { status, text } = res
+  switch (true) {
+    case status === 200:
+      return parseRelease(text)
+    case status === 401 || status === 403:
+      throw new BuildNumberError(
+        `The server rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
+      )
+    case status === 404:
+      throw new BuildNumberError(`The server does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`)
+    case status >= 300 && status < 400:
+      throw new BuildNumberError(`The server redirected (HTTP ${status}); check base-url (not followed)`)
+    default:
+      throw new BuildNumberError(`The server returned HTTP ${status} for ${label}${serverMessage(text)}`)
   }
 }

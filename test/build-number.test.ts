@@ -1,37 +1,48 @@
-import { test, before, after } from 'node:test'
-import assert from 'node:assert/strict'
+import { test, expect, beforeAll, afterAll } from 'vitest'
 import type { Server } from 'node:http'
 import { callBuildNumber, BuildNumberError, type Options } from '../src/build-number.ts'
 import { KEY, startMock, state } from './mock.ts'
 
 let url = ''
 let server: Server
-before(async () => ({ url, server } = await startMock()))
-after(() => server.close())
+beforeAll(async () => ({ url, server } = await startMock()))
+afterAll(() => server.close())
 
-const opts = (o: Partial<Options>): Options => ({ baseUrl: url, app: 'android', operation: 'get', retryDelayMs: 0, ...o })
-const rejects = (o: Partial<Options>, re: RegExp) => assert.rejects(callBuildNumber(opts(o)), (e) => e instanceof BuildNumberError && re.test(e.message))
+const opts = (o: Partial<Options>): Options => ({
+  baseUrl: url,
+  app: 'android',
+  operation: 'get',
+  retryDelayMs: 0,
+  ...o
+})
+const rejects = async (o: Partial<Options>, re: RegExp) => {
+  const p = callBuildNumber(opts(o))
+  await expect(p).rejects.toBeInstanceOf(BuildNumberError)
+  await expect(p).rejects.toThrow(re)
+}
 
 test('get', async () => {
   const r = await callBuildNumber(opts({}))
-  assert.deepEqual(r, { app: 'android', buildNumber: 41, minBuild: 40, updatedAt: '2026-11-28T10:00:00+00:00' })
+  expect(r).toEqual({ app: 'android', buildNumber: 41, minBuild: 40, updatedAt: '2026-11-28T10:00:00+00:00' })
 })
 test('get is case-insensitive and tolerates trailing slash/operation case', async () => {
-  assert.equal((await callBuildNumber(opts({ app: 'ANDROID', baseUrl: url + '/', operation: ' GET ' }))).buildNumber, 41)
+  expect((await callBuildNumber(opts({ app: 'ANDROID', baseUrl: url + '/', operation: ' GET ' }))).buildNumber).toBe(41)
 })
-test('null min_build', async () => assert.equal((await callBuildNumber(opts({ app: 'throttle' }))).minBuild, null)) // also 429 retry
+test('null min_build', async () => expect((await callBuildNumber(opts({ app: 'throttle' }))).minBuild).toBeNull()) // also 429 retry
 test('increment bumps exactly once', async () => {
   const before = state.increments
-  assert.equal((await callBuildNumber(opts({ operation: 'increment', apiKey: KEY }))).buildNumber, 42)
-  assert.equal(state.increments, before + 1)
+  expect((await callBuildNumber(opts({ operation: 'increment', apiKey: KEY }))).buildNumber).toBe(42)
+  expect(state.increments).toBe(before + 1)
 })
 test('increment without key', () => rejects({ operation: 'increment' }, /api-key is required/))
-test('401/403', () => rejects({ operation: 'increment', apiKey: 'wrong' }, /rejected the API key \(HTTP 403\).*Invalid API key/))
+test('401/403', () =>
+  rejects({ operation: 'increment', apiKey: 'wrong' }, /rejected the API key \(HTTP 403\).*Invalid API key/))
 test('404 with message', () => rejects({ app: 'nope' }, /does not know app 'nope' \(HTTP 404\).*Unknown app/))
 test('500 shows message only', () => rejects({ app: 'boom' }, /HTTP 500.*Server exploded/))
 test('non-JSON 200', () => rejects({ app: 'html' }, /not JSON/))
-test('bad build_number', () => rejects({ app: 'badbuild' }, /build_number missing or not an integer/))
-test('get retries 503', async () => assert.ok((await callBuildNumber(opts({ app: 'flaky' }))).buildNumber >= 41))
+test('bad build_number', () => rejects({ app: 'badbuild' }, /build_number is missing or invalid/))
+test('get retries 503', async () =>
+  expect((await callBuildNumber(opts({ app: 'flaky' }))).buildNumber).toBeGreaterThanOrEqual(41))
 test('redirect is not followed', () => rejects({ app: 'redirect' }, /redirected \(HTTP 302\)/))
 test('bad operation', () => rejects({ operation: 'delete' }, /operation must be/))
 test('bad app', () => rejects({ app: 'a/../b' }, /app must match/))
@@ -41,5 +52,5 @@ test('key with newline rejected', () => rejects({ operation: 'increment', apiKey
 test('increment never retries a timeout', async () => {
   const t = Date.now()
   await rejects({ app: 'slow', operation: 'increment', apiKey: KEY, timeoutMs: 200, maxAttempts: 3 }, /Could not reach/)
-  assert.ok(Date.now() - t < 1500)
+  expect(Date.now() - t).toBeLessThan(1500)
 })

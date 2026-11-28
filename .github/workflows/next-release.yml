@@ -1,0 +1,40 @@
+name: NextRelease
+
+on:
+  push:
+    branches:
+      - develop
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/workflows/**"
+
+jobs:
+  action-pull-request:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      cancel-in-progress: true
+      group: next-release-pr
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create pull request
+        uses: devops-infra/action-pull-request@v0.6.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          title: "Next release"
+          reviewer: ${{ github.actor }}
+          assignee: ${{ github.actor }}
+          target_branch: main
+          label: release
+          old_string: "**Write you description here**"
+          body: "${{ github.event.head_commit.message }}"
+          new_string: "${{ github.event.head_commit.message }}"
+          get_diff: false
