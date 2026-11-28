@@ -16,7 +16,7 @@ A GitHub Action that reads or increments an app's build number from a build-numb
 
 ```yaml
 - id: build
-  uses: masgeek/build-number-action@v1
+  uses: masgeek/build-number-action@1
   with:
     base-url: ${{ vars.BUILD_NUMBER_URL }}
     app: android
@@ -78,7 +78,7 @@ Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown 
 name: android-release
 on:
   push:
-    tags: ["v*"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
 
 jobs:
   build:
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: build
-        uses: masgeek/build-number-action@v1
+        uses: masgeek/build-number-action@1
         with:
           base-url: ${{ vars.BUILD_NUMBER_URL }}
           app: android
@@ -135,7 +135,7 @@ Only the server's short `message` field is ever printed, never the raw response 
 - Store the API key as an encrypted secret (`secrets.*`), never in the workflow file, and never echo it. The action masks it before doing anything else.
 - Give the key only the `ci-release` ability, and rotate it if it may have leaked.
 - The key is sent only in the `X-Api-Key` header, only over HTTPS (or loopback for tests), and redirects are never followed so it cannot be forwarded to another host.
-- Pin the action to a major tag (`@v1`) or, for stricter supply-chain control, to a full commit SHA.
+- Pin the action to a major tag (`@1`) or, for stricter supply-chain control, to a full commit SHA.
 - Fork pull requests do not receive secrets; run `increment` only from trusted refs such as tags or `main`.
 
 ## Development
@@ -152,12 +152,12 @@ pnpm build     # bundle src/ into dist/index.js
 
 ## Versioning and releases
 
-Releases follow semantic versioning. Each release has an immutable tag (`v1.2.3`) and a floating major tag (`v1`) that moves to the latest compatible release. Breaking changes ship under a new major version.
+Releases follow semantic versioning. Each release has an immutable tag (`1.2.3`, no `v` prefix) and a floating major tag (`1`) that moves to the latest compatible release. Breaking changes ship under a new major version.
 
 1. Make sure CI is green on `main` and `dist/` is rebuilt.
-2. Create the release tag: `git tag -a v1.0.0 -m "v1.0.0"`.
-3. Move the major tag: `git tag -fa v1 -m "v1"`.
-4. Push both: `git push origin v1.0.0 && git push -f origin v1`.
+2. Create the release tag: `git tag -a 1.0.0 -m "1.0.0"`.
+3. Move the major tag: `git tag -fa 1 -m "1"`.
+4. Push both: `git push origin 1.0.0 && git push -f origin 1`.
 
 ## License
 
