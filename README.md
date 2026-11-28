@@ -2,7 +2,7 @@
 
 IITA Internal Use
 
-Composite GitHub Action that reads or bumps an app build number on a Fuelrod admin instance, so workflows need no `curl`. Pure bash + curl + sed (no `jq`, no Node), works on Linux, macOS and Windows (Git Bash) runners.
+GitHub Action that reads or bumps an app build number on a Fuelrod admin instance, so workflows need no `curl`. TypeScript action (`node24`, zero runtime dependencies, bundled to `dist/index.js`), works on Linux, macOS and Windows runners.
 
 ## Usage
 
@@ -37,7 +37,7 @@ The repository is private: other repositories can only use it if this repo's *Se
 - `GET /app-releases/{app}` for `get`; `POST /app-releases/{app}/update` for `increment`.
 - Fails the step with a clear message on 401/403 (bad or under-privileged key), 404 (unknown app), 429, 5xx, unreachable host, a non-JSON 200 (usually a wrong `base-url`) or a non-integer `build_number`.
 - Retries: `get` retries connection errors, timeouts, 429 and 502/503/504 (3 attempts). `increment` is **not idempotent**, so it retries only when the request cannot have been processed (DNS/connect failure, 429); it never retries a timeout or 5xx, to avoid double-incrementing. If an increment step fails with a timeout, run `get` before re-running.
-- The key is masked, passed to curl via stdin (not on the command line), redirects are not followed, and response bodies are never printed (only the server's short `message`).
+- The key is masked, sent only as the `X-Api-Key` header, redirects are not followed, and response bodies are never printed (only the server's short `message`).
 
 ## Example: mobile build workflow
 
@@ -75,12 +75,15 @@ Use a separate job with `operation: get` (no key) for read-only checks, e.g. a P
 
 ## Development
 
+Node version comes from `.nvmrc` (`nvm use` / `setup-node` `node-version-file`).
+
 ```sh
-bash tests/run.sh      # mock-server tests (needs bash, curl, python3)
-shellcheck scripts/call.sh tests/run.sh
+pnpm install
+pnpm check     # tsc --noEmit + node:test against an in-process mock server
+pnpm build     # bundles src/ -> dist/index.js; commit dist/ with every source change
 ```
 
-`.github/workflows/self-test.yml` runs the tests on three OSes and exercises `action.yml` end to end.
+CI (`ci`) fails if `dist/` is stale. `self-test.yml` runs the built action against a mock server on three OSes.
 
 ## Release plan (v1)
 
@@ -89,4 +92,4 @@ shellcheck scripts/call.sh tests/run.sh
    `git tag -a v1.0.0 -m "v1.0.0" && git tag -fa v1 -m "v1" && git push origin v1.0.0 && git push -f origin v1`
 3. Consumers pin `@v1`; breaking changes go to `v2`. Don't deploy until the server endpoints (fuelrod-admin `fix/app-releases-hardening`) are live.
 
-Why not Node/TypeScript: bash + curl needs no build step or `dist/` commits, no `jq` dependency (fields are parsed with sed), masking and retries are handled above. A rewrite would only pay off if the response grows nested/complex or Windows-without-bash runners are needed.
+Why TypeScript: typed JSON parsing and error handling instead of sed/grep, native `fetch` with timeouts and no redirect following, and tests that run in-process on every OS. No `jq`, `curl` or `bash` needed on the runner.

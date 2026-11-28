@@ -1,11 +1,10 @@
 name: self-test
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  script-tests:
+  e2e:
+    # Runs the action itself (dist/index.js) against the mock server on each OS.
     strategy:
       fail-fast: false
       matrix:
@@ -13,19 +12,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - run: bash tests/run.sh
+          node-version-file: .nvmrc
+      - name: Start mock server
         shell: bash
-
-  action-e2e:
-    # Exercises action.yml itself (outputs wiring) against the mock server.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 tests/mock_server.py 18765 &
-      - run: sleep 1
+        run: |
+          node test/serve.ts > mock.log 2>&1 &
+          for i in $(seq 30); do curl -s http://127.0.0.1:18765/app-releases/android >/dev/null && break; sleep 1; done
       - id: get
         uses: ./
         with:
@@ -39,6 +33,7 @@ jobs:
           operation: increment
           api-key: test-key-123
       - name: Assert outputs
+        shell: bash
         run: |
           [ "${{ steps.get.outputs.build-number }}" = 41 ]
           [ "${{ steps.get.outputs.min-build }}" = 40 ]
@@ -52,4 +47,5 @@ jobs:
           operation: increment
           api-key: wrong
       - name: Bad key must fail the step
+        shell: bash
         run: '[ "${{ steps.bad.outcome }}" = failure ]'

@@ -21,25 +21,12 @@ inputs:
 outputs:
   build-number:
     description: Current build number (after increment when operation=increment)
-    value: ${{ steps.call.outputs.build_number }}
   min-build:
     description: Minimum supported build, empty if there is no forced update
-    value: ${{ steps.call.outputs.min_build }}
   updated-at:
     description: Timestamp of the last change reported by Fuelrod
-    value: ${{ steps.call.outputs.updated_at }}
   app:
     description: App name as stored on the server
-    value: ${{ steps.call.outputs.app }}
 runs:
-  using: composite
-  steps:
-    - id: call
-      shell: bash
-      env:
-        BASE_URL: ${{ inputs.base-url }}
-        APP: ${{ inputs.app }}
-        OPERATION: ${{ inputs.operation }}
-        API_KEY: ${{ inputs.api-key }}
-        ACTION_PATH: ${{ github.action_path }}
-      run: bash "$ACTION_PATH/scripts/call.sh"
+  using: node24
+  main: dist/index.js
