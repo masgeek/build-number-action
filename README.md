@@ -161,4 +161,4 @@ Releases follow semantic versioning. Each release has an immutable tag (`1.2.3`,
 
 ## License
 
-No license has been chosen yet; add a `LICENSE` file before relying on third-party reuse.
+[MIT](LICENSE)

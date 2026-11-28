@@ -2,6 +2,7 @@
   "name": "build-number-action",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Read or increment an app build number via a Fuelrod-compatible build-number endpoint.",
   "type": "module",
   "engines": { "node": ">=24" },
