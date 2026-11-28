@@ -148,11 +148,11 @@ pnpm check     # type-check + tests (node:test against an in-process mock server
 pnpm build     # bundle src/ into dist/index.js
 ```
 
-`dist/index.js` is what runs on GitHub, so rebuild and commit it with every source change. The `ci` workflow fails if `dist/` is out of date, and the `self-test` workflow runs the built action against a mock server on Linux, macOS and Windows.
+`dist/index.js` is what runs on GitHub, so rebuild and commit it with every source change. The `ci` workflow fails if `dist/` is out of date.
 
 ## Versioning and releases
 
-Releases are fully automatic and follow semantic versioning. Every push to `main` that changes shipped code (`src/`, `dist/`, `action.yml`, `package.json`, the lockfile) runs the `release` workflow, which tests, builds, checks that `dist/` is current and uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
+Releases are fully automatic and follow semantic versioning. Every push to `main` runs the single `ci` workflow: `check` (types, tests, `dist/` is current) then `e2e` (the built action on Linux, macOS and Windows against a mock server), and only when both pass the `release` job uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 
 | Commit | Release |
 |---|---|
