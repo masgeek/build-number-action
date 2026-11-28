@@ -11,7 +11,7 @@ inputs:
     description: App name as registered on the server (case-insensitive; [A-Za-z0-9_.-]{1,100})
     required: true
   operation:
-    description: 'get (read current build) or increment (bump and return the new build)'
+    description: "get (read current build) or increment (bump and return the new build)"
     required: false
     default: get
   api-key:

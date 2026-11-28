@@ -38,7 +38,7 @@ jobs:
         uses: masgeek/github-tag-action@4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          tag_prefix: ''
+          tag_prefix: ""
           release_branches: main
           default_bump: false # docs/test/ci/chore alone do not release
           extended_release_rules: true
