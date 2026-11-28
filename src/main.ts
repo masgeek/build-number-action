@@ -1,4 +1,3 @@
-// IITA Internal Use
 import { appendFileSync } from 'node:fs'
 import { callFuelrod, FuelrodError } from './fuelrod.ts'
 

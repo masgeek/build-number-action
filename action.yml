@@ -1,6 +1,5 @@
 name: Fuelrod app release
 description: Read or increment an app build number on a Fuelrod admin instance (no curl in your workflow).
-author: Munywele Consulting LTD
 branding:
   icon: hash
   color: green

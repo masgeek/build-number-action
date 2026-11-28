@@ -1,4 +1,3 @@
-// IITA Internal Use
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Server } from 'node:http'

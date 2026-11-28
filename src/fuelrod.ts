@@ -1,4 +1,3 @@
-// IITA Internal Use
 // Core logic: validate inputs, call Fuelrod, return a typed result. No side effects on the runner.
 
 export type Operation = 'get' | 'increment'
