@@ -1,129 +1,18 @@
 name: ci
-# One pipeline: check -> e2e -> release. A release can only happen after both pass,
-# and only for pushes to main. Releases are automatic (no manual tagging): the next
-# version comes from Conventional Commits, tags have no "v" prefix, the floating major
-# tag (X) is moved, and a GitHub Release is published.
+# Day-to-day pipeline: pushes to develop (the default branch) and every pull request.
+# Never releases; see release.yml for main.
 on:
   push:
-    branches: [main]
+    branches: [develop]
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} # never cancel a release run
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with: { version: 10 }
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm build
-      - name: dist must be committed and up to date
-        run: git diff --exit-code -- dist
-
-  e2e:
-    # Runs the built action (dist/index.js) against the mock server on each OS.
-    needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-      - name: Start mock server
-        shell: bash
-        run: |
-          node test/serve.ts > mock.log 2>&1 &
-          for i in $(seq 30); do curl -s http://127.0.0.1:18765/app-releases/android >/dev/null && break; sleep 1; done
-      - id: get
-        uses: ./
-        with:
-          base-url: http://127.0.0.1:18765
-          app: Android
-      - id: inc
-        uses: ./
-        with:
-          base-url: http://127.0.0.1:18765
-          app: android
-          operation: increment
-          api-key: test-key-123
-      - name: Assert outputs
-        shell: bash
-        run: |
-          [ "${{ steps.get.outputs.build-number }}" = 41 ]
-          [ "${{ steps.get.outputs.min-build }}" = 40 ]
-          [ "${{ steps.inc.outputs.build-number }}" = 42 ]
-      - id: bad
-        continue-on-error: true
-        uses: ./
-        with:
-          base-url: http://127.0.0.1:18765
-          app: android
-          operation: increment
-          api-key: wrong
-      - name: Bad key must fail the step
-        shell: bash
-        run: '[ "${{ steps.bad.outcome }}" = failure ]'
-
-  release:
-    needs: [check, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # push tags, create the GitHub Release
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: First release starts at 1.0.0
-        id: first
-        run: |
-          if [ -z "$(git tag --list)" ]; then echo "tag=1.0.0" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Compute next version
-        id: next
-        uses: masgeek/github-tag-action@4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          tag_prefix: ''
-          release_branches: main
-          default_bump: false # docs/test/ci/chore alone do not release
-          extended_release_rules: true
-          custom_tag: ${{ steps.first.outputs.tag }}
-          dry_run: true
-
-      - name: Tag, move the major tag, publish the release
-        if: steps.next.outputs.new_tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.next.outputs.new_tag }}
-          VERSION: ${{ steps.next.outputs.new_version }}
-          NOTES: ${{ steps.next.outputs.changelog }}
-        run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists, nothing to release."; exit 0
-          fi
-          MAJOR="${VERSION%%.*}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "$TAG"
-          git tag -fa "$MAJOR" -m "$MAJOR"
-          git push origin "refs/tags/$TAG"
-          git push --force origin "refs/tags/$MAJOR"
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes "$NOTES"
+  checks:
+    uses: ./.github/workflows/_checks.yml

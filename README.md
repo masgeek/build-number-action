@@ -153,7 +153,15 @@ pnpm build     # bundle src/ into dist/index.cjs
 
 ## Versioning and releases
 
-Releases are fully automatic and follow semantic versioning. Every push to `main` runs the single `ci` workflow: `check` (types, tests, `dist/` is current) then `e2e` (the built action on Linux, macOS and Windows against a mock server), and only when both pass the `release` job uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
+Branches: `develop` is the default branch where work happens (open pull requests against it); `main` is the release branch and is only updated by merging `develop`.
+
+| Workflow                 | Runs on                                | Does                                                                                                                                      |
+| ------------------------ | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `_checks.yml` (reusable) | called by the two below                | `check` (format, lint, types, tests, `dist/` is current), then `e2e` (the built action on Linux, macOS and Windows against a mock server) |
+| `ci.yml`                 | pushes to `develop`, all pull requests | the shared checks only                                                                                                                    |
+| `release.yml`            | pushes to `main`                       | the shared checks, then `release` only if they pass                                                                                       |
+
+Releases are fully automatic and follow semantic versioning. The `release` job uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 
 | Commit                                      | Release |
 | ------------------------------------------- | ------- |
@@ -162,7 +170,7 @@ Releases are fully automatic and follow semantic versioning. Every push to `main
 | `feat!:` or a `BREAKING CHANGE:` footer     | major   |
 | `docs:`, `test:`, `ci:`, `chore:`, `style:` | none    |
 
-A release creates the immutable tag (`1.2.3`, no `v` prefix), moves the floating major tag (`1`) to it, and publishes a GitHub Release with the changelog. The first release is `1.0.0`. Nobody tags by hand; to ship a change, merge it to `main` with the right commit type.
+A release creates the immutable tag (`1.2.3`, no `v` prefix), moves the floating major tag (`1`) to it, and publishes a GitHub Release with the changelog. The first release is `1.0.0`. Nobody tags by hand; to ship, merge `develop` into `main`, and use merge commits (not squash) or squash with a conventional title so the commit types survive.
 
 ## License
 
