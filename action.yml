@@ -20,7 +20,7 @@ outputs:
     description: Current build number (after increment when operation=increment)
     value: ${{ steps.call.outputs.build_number }}
   min-build:
-    description: Minimum supported build, empty if none (get only)
+    description: Minimum supported build, empty if none 
     value: ${{ steps.call.outputs.min_build }}
 runs:
   using: composite

@@ -15,4 +15,4 @@ Composite GitHub Action that reads or bumps an app build number on Fuelrod, so w
 - run: echo "Building #${{ steps.build.outputs.build-number }}"
 ```
 
-`operation: get` needs no key and also outputs `min-build`.
+`operation: get` needs no key. Both operations output `build-number` and `min-build`.

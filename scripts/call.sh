@@ -5,7 +5,7 @@ set -euo pipefail
 base="${BASE_URL%/}"
 case "$OPERATION" in
   get)
-    method=GET; url="$base/app-releases/$APP?format=json"; headers=(-H "Accept: application/json") ;;
+    method=GET; url="$base/app-releases/$APP"; headers=(-H "Accept: application/json") ;;
   increment)
     [ -n "${API_KEY:-}" ] || { echo "::error::api-key is required for increment"; exit 1; }
     echo "::add-mask::$API_KEY"
@@ -22,11 +22,8 @@ if [ "$code" != "200" ]; then
   echo "::error::Fuelrod returned HTTP $code for $OPERATION $APP"; cat "$body" >&2; exit 1
 fi
 
-if [ "$OPERATION" = "get" ]; then
-  build="$(jq -r '.build_number' "$body")"; min="$(jq -r '.min_build // empty' "$body")"
-else
-  build="$(jq -r '.' "$body")"; min=""
-fi
+build="$(jq -r '.build_number' "$body")"
+min="$(jq -r '.min_build // empty' "$body")"
 case "$build" in ''|*[!0-9]*) echo "::error::Unexpected response: $(cat "$body")"; exit 1 ;; esac
 
 echo "build_number=$build" >> "$GITHUB_OUTPUT"
