@@ -30,11 +30,11 @@ A GitHub Action that reads or increments an app's build number from a build-numb
 
 Anyone can implement a compatible server. `{app}` matches `[A-Za-z0-9_.-]{1,100}` and is compared case-insensitively.
 
-| | Read | Increment |
-|---|---|---|
-| Request | `GET {base-url}/app-releases/{app}` | `POST {base-url}/app-releases/{app}/update` |
-| Auth | none | header `X-Api-Key: <key>` with the `ci-release` ability |
-| Success | `200` JSON object | `200` JSON object (the new state; the bump must be atomic) |
+|         | Read                                | Increment                                                  |
+| ------- | ----------------------------------- | ---------------------------------------------------------- |
+| Request | `GET {base-url}/app-releases/{app}` | `POST {base-url}/app-releases/{app}/update`                |
+| Auth    | none                                | header `X-Api-Key: <key>` with the `ci-release` ability    |
+| Success | `200` JSON object                   | `200` JSON object (the new state; the bump must be atomic) |
 
 Success body (flat object, no envelope):
 
@@ -50,21 +50,21 @@ Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown 
 
 ## Inputs
 
-| Input | Required | Default | Description |
-|---|---|---|---|
-| `base-url` | yes | | Server base URL, e.g. `https://builds.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
-| `app` | yes | | App name as registered on the server. Case-insensitive; must match `[A-Za-z0-9_.-]{1,100}`. |
-| `operation` | no | `get` | `get` or `increment` (case-insensitive). |
-| `api-key` | for `increment` | | API key with the `ci-release` ability. Store it as a secret. |
+| Input       | Required        | Default | Description                                                                                                                                                      |
+| ----------- | --------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base-url`  | yes             |         | Server base URL, e.g. `https://builds.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
+| `app`       | yes             |         | App name as registered on the server. Case-insensitive; must match `[A-Za-z0-9_.-]{1,100}`.                                                                      |
+| `operation` | no              | `get`   | `get` or `increment` (case-insensitive).                                                                                                                         |
+| `api-key`   | for `increment` |         | API key with the `ci-release` ability. Store it as a secret.                                                                                                     |
 
 ## Outputs
 
-| Output | Description |
-|---|---|
-| `build-number` | Current build number (the new one after `increment`). |
-| `min-build` | Minimum supported build; empty when the server has no forced update. |
-| `updated-at` | Timestamp of the last change, as reported by the server. |
-| `app` | App name as stored on the server. |
+| Output         | Description                                                          |
+| -------------- | -------------------------------------------------------------------- |
+| `build-number` | Current build number (the new one after `increment`).                |
+| `min-build`    | Minimum supported build; empty when the server has no forced update. |
+| `updated-at`   | Timestamp of the last change, as reported by the server.             |
+| `app`          | App name as stored on the server.                                    |
 
 ## Operations
 
@@ -78,7 +78,7 @@ Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown 
 name: android-release
 on:
   push:
-    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
 
 jobs:
   build:
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Build bundle with the new build number
         run: ./gradlew bundleRelease -PversionCode=${{ steps.build.outputs.build-number }}
@@ -113,15 +113,15 @@ For read-only checks (for example a pull-request job that compares the build to 
 
 The step fails (non-zero exit, `::error::` annotation) on:
 
-| Situation | Message gist |
-|---|---|
-| Invalid input (bad `app`, non-HTTPS `base-url`, unknown `operation`, missing key for `increment`) | The offending input is named. |
-| HTTP 401 / 403 | The key was rejected or lacks the `ci-release` ability. |
-| HTTP 404 | The app is unknown to the server. |
-| HTTP 429 | Throttled after all attempts. |
-| Other non-200, or a redirect | The status code, plus the server's short `message` if any. Redirects are not followed. |
-| Unreachable host or timeout | Could not reach the server. |
-| HTTP 200 that is not the expected JSON | Usually a wrong `base-url` (for example an HTML login page). |
+| Situation                                                                                         | Message gist                                                                           |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Invalid input (bad `app`, non-HTTPS `base-url`, unknown `operation`, missing key for `increment`) | The offending input is named.                                                          |
+| HTTP 401 / 403                                                                                    | The key was rejected or lacks the `ci-release` ability.                                |
+| HTTP 404                                                                                          | The app is unknown to the server.                                                      |
+| HTTP 429                                                                                          | Throttled after all attempts.                                                          |
+| Other non-200, or a redirect                                                                      | The status code, plus the server's short `message` if any. Redirects are not followed. |
+| Unreachable host or timeout                                                                       | Could not reach the server.                                                            |
+| HTTP 200 that is not the expected JSON                                                            | Usually a wrong `base-url` (for example an HTML login page).                           |
 
 Only the server's short `message` field is ever printed, never the raw response body.
 
@@ -144,22 +144,23 @@ The Node version is pinned in `.nvmrc`.
 
 ```sh
 pnpm install
-pnpm check     # type-check + tests (node:test against an in-process mock server)
-pnpm build     # bundle src/ into dist/index.js
+pnpm check     # prettier, eslint, tsc, vitest (against an in-process mock server)
+pnpm format    # apply prettier
+pnpm build     # bundle src/ into dist/index.cjs
 ```
 
-`dist/index.js` is what runs on GitHub, so rebuild and commit it with every source change. The `ci` workflow fails if `dist/` is out of date.
+`dist/index.cjs` is what runs on GitHub, so rebuild and commit it with every source change. The `ci` workflow fails if `dist/` is out of date.
 
 ## Versioning and releases
 
 Releases are fully automatic and follow semantic versioning. Every push to `main` runs the single `ci` workflow: `check` (types, tests, `dist/` is current) then `e2e` (the built action on Linux, macOS and Windows against a mock server), and only when both pass the `release` job uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 
-| Commit | Release |
-|---|---|
-| `fix:`, `perf:`, `revert:` | patch |
-| `feat:` | minor |
-| `feat!:` or a `BREAKING CHANGE:` footer | major |
-| `docs:`, `test:`, `ci:`, `chore:`, `style:` | none |
+| Commit                                      | Release |
+| ------------------------------------------- | ------- |
+| `fix:`, `perf:`, `revert:`                  | patch   |
+| `feat:`                                     | minor   |
+| `feat!:` or a `BREAKING CHANGE:` footer     | major   |
+| `docs:`, `test:`, `ci:`, `chore:`, `style:` | none    |
 
 A release creates the immutable tag (`1.2.3`, no `v` prefix), moves the floating major tag (`1`) to it, and publishes a GitHub Release with the changelog. The first release is `1.0.0`. Nobody tags by hand; to ship a change, merge it to `main` with the right commit type.
 
