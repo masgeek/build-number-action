@@ -1,35 +1,31 @@
-import { appendFileSync } from 'node:fs'
-import { callBuildNumber, BuildNumberError } from './build-number.ts'
-
-const input = (name: string) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim()
-const escape = (s: string) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+import * as core from '@actions/core'
+import { BuildNumberError, callBuildNumber } from './build-number.ts'
 
 async function run(): Promise<void> {
-  const apiKey = process.env['INPUT_API-KEY'] ?? ''
-  if (apiKey) console.log(`::add-mask::${escape(apiKey)}`) // before anything else can print it
+  const apiKey = core.getInput('api-key')
+  if (apiKey) core.setSecret(apiKey) // before anything else can print it
+
   const r = await callBuildNumber(
     {
-      baseUrl: input('base-url'),
-      app: input('app'),
-      operation: input('operation') || 'get',
-      apiKey: apiKey.trim() || undefined,
+      baseUrl: core.getInput('base-url'),
+      app: core.getInput('app'),
+      operation: core.getInput('operation') || 'get',
+      apiKey: apiKey || undefined,
       maxAttempts: Number(process.env.BUILD_NUMBER_MAX_ATTEMPTS) || undefined,
-      retryDelayMs: process.env.BUILD_NUMBER_RETRY_DELAY_MS ? Number(process.env.BUILD_NUMBER_RETRY_DELAY_MS) : undefined
+      retryDelayMs: process.env.BUILD_NUMBER_RETRY_DELAY_MS
+        ? Number(process.env.BUILD_NUMBER_RETRY_DELAY_MS)
+        : undefined
     },
-    (m) => console.error(m)
+    (m) => core.warning(m)
   )
-  const out = process.env.GITHUB_OUTPUT
-  if (out) {
-    appendFileSync(
-      out,
-      `build-number=${r.buildNumber}\nmin-build=${r.minBuild ?? ''}\nupdated-at=${r.updatedAt}\napp=${r.app}\n`
-    )
-  }
-  console.log(`Build number: ${r.buildNumber}${r.minBuild != null ? ` (min supported: ${r.minBuild})` : ''}`)
+
+  core.setOutput('build-number', r.buildNumber)
+  core.setOutput('min-build', r.minBuild ?? '')
+  core.setOutput('updated-at', r.updatedAt)
+  core.setOutput('app', r.app)
+  core.info(`Build number: ${r.buildNumber}${r.minBuild != null ? ` (min supported: ${r.minBuild})` : ''}`)
 }
 
 run().catch((e: unknown) => {
-  const msg = e instanceof BuildNumberError ? e.message : `Unexpected error: ${(e as Error).message}`
-  console.log(`::error::${escape(msg)}`)
-  process.exitCode = 1
+  core.setFailed(e instanceof BuildNumberError ? e.message : `Unexpected error: ${(e as Error).message}`)
 })
