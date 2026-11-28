@@ -1,0 +1,55 @@
+name: self-test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  script-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: bash tests/run.sh
+        shell: bash
+
+  action-e2e:
+    # Exercises action.yml itself (outputs wiring) against the mock server.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/mock_server.py 18765 &
+      - run: sleep 1
+      - id: get
+        uses: ./
+        with:
+          base-url: http://127.0.0.1:18765
+          app: Android
+      - id: inc
+        uses: ./
+        with:
+          base-url: http://127.0.0.1:18765
+          app: android
+          operation: increment
+          api-key: test-key-123
+      - name: Assert outputs
+        run: |
+          [ "${{ steps.get.outputs.build-number }}" = 41 ]
+          [ "${{ steps.get.outputs.min-build }}" = 40 ]
+          [ "${{ steps.inc.outputs.build-number }}" = 42 ]
+      - id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          base-url: http://127.0.0.1:18765
+          app: android
+          operation: increment
+          api-key: wrong
+      - name: Bad key must fail the step
+        run: '[ "${{ steps.bad.outcome }}" = failure ]'
