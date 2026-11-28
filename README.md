@@ -152,12 +152,16 @@ pnpm build     # bundle src/ into dist/index.js
 
 ## Versioning and releases
 
-Releases follow semantic versioning. Each release has an immutable tag (`1.2.3`, no `v` prefix) and a floating major tag (`1`) that moves to the latest compatible release. Breaking changes ship under a new major version.
+Releases are fully automatic and follow semantic versioning. Every push to `main` that changes shipped code (`src/`, `dist/`, `action.yml`, `package.json`, the lockfile) runs the `release` workflow, which tests, builds, checks that `dist/` is current and uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 
-1. Make sure CI is green on `main` and `dist/` is rebuilt.
-2. Create the release tag: `git tag -a 1.0.0 -m "1.0.0"`.
-3. Move the major tag: `git tag -fa 1 -m "1"`.
-4. Push both: `git push origin 1.0.0 && git push -f origin 1`.
+| Commit | Release |
+|---|---|
+| `fix:`, `perf:`, `revert:` | patch |
+| `feat:` | minor |
+| `feat!:` or a `BREAKING CHANGE:` footer | major |
+| `docs:`, `test:`, `ci:`, `chore:`, `style:` | none |
+
+A release creates the immutable tag (`1.2.3`, no `v` prefix), moves the floating major tag (`1`) to it, and publishes a GitHub Release with the changelog. The first release is `1.0.0`. Nobody tags by hand; to ship a change, merge it to `main` with the right commit type.
 
 ## License
 

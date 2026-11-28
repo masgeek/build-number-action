@@ -1,0 +1,77 @@
+name: release
+# Fully automatic: every push to main that changes shipped code is tested, built and,
+# when the conventional commits call for it, tagged (X.Y.Z, no "v" prefix) with the
+# floating major tag (X) moved and a GitHub Release created. No manual tagging.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'dist/**'
+      - 'action.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'tsconfig.json'
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push tags, create the GitHub Release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - name: dist must be committed and up to date
+        run: git diff --exit-code -- dist
+
+      - name: First release starts at 1.0.0
+        id: first
+        run: |
+          if [ -z "$(git tag --list)" ]; then echo "tag=1.0.0" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Compute next version
+        id: next
+        uses: masgeek/github-tag-action@4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          tag_prefix: ''
+          release_branches: main
+          default_bump: false # docs/test/ci/chore alone do not release
+          extended_release_rules: true
+          custom_tag: ${{ steps.first.outputs.tag }}
+          dry_run: true
+
+      - name: Tag, move the major tag, publish the release
+        if: steps.next.outputs.new_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.next.outputs.new_tag }}
+          VERSION: ${{ steps.next.outputs.new_version }}
+          NOTES: ${{ steps.next.outputs.changelog }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists, nothing to release."; exit 0
+          fi
+          MAJOR="${VERSION%%.*}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git tag -fa "$MAJOR" -m "$MAJOR"
+          git push origin "refs/tags/$TAG"
+          git push --force origin "refs/tags/$MAJOR"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes "$NOTES"
