@@ -16,7 +16,10 @@ export function startMock(port = 0): Promise<{ url: string; server: Server }> {
     const [, app, upd] = m
     if (app === 'html') return send(200, '<html>login</html>', 'text/html')
     if (app === 'boom') return send(500, { message: 'Server exploded' })
-    if (app === 'redirect') { res.writeHead(302, { Location: 'http://evil.example/' }); return res.end() }
+    if (app === 'redirect') {
+      res.writeHead(302, { Location: 'http://evil.example/' })
+      return res.end()
+    }
     if (app === 'badbuild') return send(200, { app, build_number: 'abc', min_build: null })
     if (app === 'flaky' && ++state.flaky <= 2) return send(503, { message: 'busy' })
     if (app === 'throttle' && ++state.throttle <= 1) return send(429, { message: 'Too Many Attempts.' })
@@ -25,15 +28,19 @@ export function startMock(port = 0): Promise<{ url: string; server: Server }> {
     if (upd) {
       const k = req.headers['x-api-key']
       if (k !== KEY) return send(k ? 403 : 401, { message: 'Invalid API key.' })
-      state.known++; state.increments++
+      state.known++
+      state.increments++
     }
     send(200, {
-      app: 'android', build_number: state.known,
+      app: 'android',
+      build_number: state.known,
       min_build: app.toLowerCase() === 'android' ? 40 : null,
       updated_at: '2026-11-28T10:00:00+00:00'
     })
   })
   return new Promise((resolve) =>
-    server.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server }))
+    server.listen(port, '127.0.0.1', () =>
+      resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server })
+    )
   )
 }
