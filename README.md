@@ -170,7 +170,7 @@ Releases are fully automatic and follow semantic versioning. The `release` job u
 | `feat!:` or a `BREAKING CHANGE:` footer     | major   |
 | `docs:`, `test:`, `ci:`, `chore:`, `style:` | none    |
 
-A release creates the immutable tag (`1.2.3`, no `v` prefix), moves the floating major tag (`1`) to it, and publishes a GitHub Release with the changelog. The first release is `1.0.0`. Nobody tags by hand; to ship, merge `develop` into `main`, and use merge commits (not squash) or squash with a conventional title so the commit types survive.
+A release creates the tag (`1.2.3`, no `v` prefix) and publishes a GitHub Release with the changelog (tag action plus `ncipollo/release-action`). Nobody tags by hand; to ship, merge `develop` into `main`, and use merge commits (not squash) or squash with a conventional title so the commit types survive.
 
 ## License
 
