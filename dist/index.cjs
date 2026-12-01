@@ -19955,7 +19955,7 @@ function fillRoute(template, fallback, app, inputName) {
   return route.replace("{app}", app);
 }
 
-// node_modules/.pnpm/valibot@1.5.0_typescript@5.9.3/node_modules/valibot/dist/index.mjs
+// node_modules/.pnpm/valibot@1.5.0_typescript@6.0.3/node_modules/valibot/dist/index.mjs
 var store$4;
 var DEFAULT_CONFIG = {
   lang: void 0,
