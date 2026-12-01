@@ -1,11 +1,15 @@
 name: release
 # main is the release branch (updated by merging develop). Runs the shared checks, then,
 # only if they pass, releases automatically: the next version comes from Conventional
-# Commits, tags have no "v" prefix, the floating major tag (X) is moved, and a GitHub
-# Release is published. No manual tagging.
+# Commits, tags have no "v" prefix, and a GitHub Release is published. No manual tagging.
 on:
   push:
     branches: [main]
+    # Docs and GitHub config (workflows) never trigger a release.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/**"
 
 permissions:
   contents: read
@@ -28,39 +32,35 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: First release starts at 1.0.0
-        id: first
-        run: |
-          if [ -z "$(git tag --list)" ]; then echo "tag=1.0.0" >> "$GITHUB_OUTPUT"; fi
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
-      - name: Compute next version
-        id: next
+      - name: Generate Tag
+        id: tag_version
         uses: masgeek/github-tag-action@4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          github_token: ${{ steps.app-token.outputs.token }}
           tag_prefix: ""
-          release_branches: main
-          default_bump: false # docs/test/ci/chore alone do not release
-          extended_release_rules: true
-          custom_tag: ${{ steps.first.outputs.tag }}
-          dry_run: true
+          create_annotated_tag: true
+          default_bump: "false" # nothing releasable (docs/ci/chore only) → no tag
+          default_prerelease_bump: "false" # nothing releasable (docs/ci/chore only) → no tag
+          gitmoji: true # understand ✨ feat(x): … and 💥 breaking commits
+          extended_release_rules: true # also: accessibility/removal → minor; security/refactor/build → patch
+          fetch_all_tags: true
+          create_release: true # GitHub Release with the changelog as its body
 
-      - name: Tag, move the major tag, publish the release
-        if: steps.next.outputs.new_tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.next.outputs.new_tag }}
-          VERSION: ${{ steps.next.outputs.new_version }}
-          NOTES: ${{ steps.next.outputs.changelog }}
-        run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists, nothing to release."; exit 0
-          fi
-          MAJOR="${VERSION%%.*}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "$TAG"
-          git tag -fa "$MAJOR" -m "$MAJOR"
-          git push origin "refs/tags/$TAG"
-          git push --force origin "refs/tags/$MAJOR"
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes "$NOTES"
+      - name: Create a GitHub release
+        uses: ncipollo/release-action@v1.21.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          tag: ${{ steps.tag_version.outputs.new_tag }}
+          name: Version ${{ steps.tag_version.outputs.new_tag }}
+          body: ${{ steps.tag_version.outputs.changelog }}
+          makeLatest: true
+          allowUpdates: true
+          generateReleaseNotes: true
+          skipIfReleaseExists: false

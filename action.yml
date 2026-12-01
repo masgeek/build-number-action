@@ -1,4 +1,5 @@
 name: Build number
+author: masgeek
 description: Read or increment an app build number via a Fuelrod-compatible build-number endpoint (no curl in your workflow).
 branding:
   icon: hash
@@ -14,6 +15,14 @@ inputs:
     description: "get (read current build) or increment (bump and return the new build)"
     required: false
     default: get
+  read-path:
+    description: Route template for `get`, `{app}` is replaced by the app name. Default /api/app-releases/{app}
+    required: false
+    default: /api/app-releases/{app}
+  increment-path:
+    description: Route template for `increment` (POST), `{app}` is replaced by the app name. Default /api/app-releases/{app}/update
+    required: false
+    default: /api/app-releases/{app}/update
   api-key:
     description: API key with the ci-release ability. Required for increment.
     required: false
