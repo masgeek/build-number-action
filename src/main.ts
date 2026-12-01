@@ -23,8 +23,8 @@ async function run(): Promise<void> {
       app: core.getInput('app'),
       operation: core.getInput('operation') || 'get',
       apiKey: apiKey || undefined,
-      readPath: core.getInput('read-path') || undefined,
-      incrementPath: core.getInput('increment-path') || undefined,
+      readPath: core.getInput('read-path'),
+      incrementPath: core.getInput('increment-path'),
       maxAttempts: numberFromEnv('BUILD_NUMBER_MAX_ATTEMPTS', 1),
       retryDelayMs: numberFromEnv('BUILD_NUMBER_RETRY_DELAY_MS', 0)
     },
