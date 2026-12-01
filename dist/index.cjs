@@ -19895,8 +19895,6 @@ var BuildNumberError = class extends Error {
 };
 
 // src/request.ts
-var DEFAULT_READ_PATH = "/api/app-releases/{app}";
-var DEFAULT_INCREMENT_PATH = "/api/app-releases/{app}/update";
 var APP_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
 var ROUTE_PATTERN = /^\/[A-Za-z0-9_./{}-]*$/;
 var HTTPS_URL_PATTERN = /^https:\/\/[^/\s]+/;
@@ -19909,7 +19907,7 @@ function prepareRequest(options) {
   if (operation === "increment") {
     headers["X-Api-Key"] = parseApiKey(options.apiKey);
   }
-  const route = operation === "increment" ? fillRoute(options.incrementPath, DEFAULT_INCREMENT_PATH, app, "increment-path") : fillRoute(options.readPath, DEFAULT_READ_PATH, app, "read-path");
+  const route = operation === "increment" ? fillRoute(options.incrementPath, app, "increment-path") : fillRoute(options.readPath, app, "read-path");
   return {
     operation,
     method: operation === "increment" ? "POST" : "GET",
@@ -19942,8 +19940,9 @@ function parseApiKey(apiKey) {
   if (/[\r\n]/.test(apiKey)) throw new BuildNumberError("api-key contains invalid characters");
   return apiKey;
 }
-function fillRoute(template, fallback, app, inputName) {
-  const route = template?.trim() || fallback;
+function fillRoute(template, app, inputName) {
+  const route = template.trim();
+  if (!route) throw new BuildNumberError(`${inputName} is required`);
   if (!ROUTE_PATTERN.test(route) || route.includes("..") || route.includes("//")) {
     throw new BuildNumberError(
       `${inputName} must be an absolute path of [A-Za-z0-9_./{}-] without '..' or '//'`
@@ -20405,8 +20404,8 @@ async function run() {
       app: getInput("app"),
       operation: getInput("operation") || "get",
       apiKey: apiKey || void 0,
-      readPath: getInput("read-path") || void 0,
-      incrementPath: getInput("increment-path") || void 0,
+      readPath: getInput("read-path"),
+      incrementPath: getInput("increment-path"),
       maxAttempts: numberFromEnv("BUILD_NUMBER_MAX_ATTEMPTS", 1),
       retryDelayMs: numberFromEnv("BUILD_NUMBER_RETRY_DELAY_MS", 0)
     },
