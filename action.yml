@@ -16,10 +16,10 @@ inputs:
     required: false
     default: get
   read-path:
-    description: Route template for `get`, `{app}` is replaced by the app name. Example /app-releases/{app}
+    description: Route template for `get`, `{app}` is replaced by the app name. Example /api/v1/app-releases/{app}
     required: true
   increment-path:
-    description: Route template for `increment` (POST), `{app}` is replaced by the app name. Example /app-releases/{app}/update
+    description: Route template for `increment` (POST), `{app}` is replaced by the app name. Example /api/v1/app-releases/{app}/update
     required: true
   api-key:
     description: API key with the ci-release ability. Required for increment.

@@ -23,8 +23,8 @@ A GitHub Action that reads or increments an app's build number from a build-numb
     app: android
     operation: increment
     api-key: ${{ secrets.BUILD_NUMBER_API_KEY }}
-    read-path: /app-releases/{app}
-    increment-path: /app-releases/{app}/update
+    read-path: /api/v1/app-releases/{app}
+    increment-path: /api/v1/app-releases/{app}/update
 
 - run: echo "Building #${{ steps.build.outputs.build-number }}"
 ```
@@ -39,7 +39,7 @@ Anyone can implement a compatible server. `base-url` is the site root; the actio
 | Auth    | none                        | header `X-Api-Key: <key>` with the `ci-release` ability    |
 | Success | `200` JSON object           | `200` JSON object (the new state; the bump must be atomic) |
 
-Example templates: `/app-releases/{app}` and `/app-releases/{app}/update` (or `/api/app-releases/{app}` depending on your server).
+Example templates: `/api/v1/app-releases/{app}` and `/api/v1/app-releases/{app}/update` (your server's prefix may differ).
 
 Success body (flat object, no envelope):
 
@@ -60,8 +60,8 @@ Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown 
 | `base-url`       | yes             |         | Site root of the server, e.g. `https://builds.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
 | `app`            | yes             |         | App name as registered on the server. Case-insensitive; must match `[A-Za-z0-9_.-]{1,100}`.                                                                              |
 | `operation`      | no              | `get`   | `get` or `increment` (case-insensitive).                                                                                                                                 |
-| `read-path`      | yes             |         | Route template for `get`. Must start with `/` and contain `{app}` once, e.g. `/app-releases/{app}`.                                                                      |
-| `increment-path` | yes             |         | Route template for `increment` (POST). Must start with `/` and contain `{app}` once, e.g. `/app-releases/{app}/update`.                                                  |
+| `read-path`      | yes             |         | Route template for `get`. Must start with `/` and contain `{app}` once, e.g. `/api/v1/app-releases/{app}`.                                                               |
+| `increment-path` | yes             |         | Route template for `increment` (POST). Must start with `/` and contain `{app}` once, e.g. `/api/v1/app-releases/{app}/update`.                                           |
 | `api-key`        | for `increment` |         | API key with the `ci-release` ability. Store it as a secret.                                                                                                             |
 
 ## Outputs
@@ -100,8 +100,8 @@ jobs:
           app: android
           operation: increment
           api-key: ${{ secrets.BUILD_NUMBER_API_KEY }}
-          read-path: /app-releases/{app}
-          increment-path: /app-releases/{app}/update
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
 
       - uses: actions/setup-java@v4
         with:

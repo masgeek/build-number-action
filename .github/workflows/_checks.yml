@@ -41,14 +41,14 @@ jobs:
         shell: bash
         run: |
           node test/serve.ts > mock.log 2>&1 &
-          for i in $(seq 30); do curl -s http://127.0.0.1:18765/api/app-releases/android >/dev/null && break; sleep 1; done
+          for i in $(seq 30); do curl -s http://127.0.0.1:18765/api/v1/app-releases/android >/dev/null && break; sleep 1; done
       - id: get
         uses: ./
         with:
           base-url: http://127.0.0.1:18765
           app: Android
-          read-path: /api/app-releases/{app}
-          increment-path: /api/app-releases/{app}/update
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
       - id: inc
         uses: ./
         with:
@@ -56,8 +56,8 @@ jobs:
           app: android
           operation: increment
           api-key: test-key-123
-          read-path: /api/app-releases/{app}
-          increment-path: /api/app-releases/{app}/update
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
       - name: Assert outputs
         shell: bash
         run: |
@@ -72,8 +72,8 @@ jobs:
           app: android
           operation: increment
           api-key: wrong
-          read-path: /api/app-releases/{app}
-          increment-path: /api/app-releases/{app}/update
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
       - name: Bad key must fail the step
         shell: bash
         run: '[ "${{ steps.bad.outcome }}" = failure ]'
