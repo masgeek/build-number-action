@@ -41,7 +41,7 @@ jobs:
 
       - name: Generate Tag
         id: tag_version
-        uses: masgeek/github-tag-action@4
+        uses: masgeek/github-tag-action@6.1
         with:
           github_token: ${{ steps.app-token.outputs.token }}
           tag_prefix: ""
