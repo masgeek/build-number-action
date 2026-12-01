@@ -12,6 +12,8 @@ const opts = (o: Partial<Options>): Options => ({
   baseUrl: url,
   app: 'android',
   operation: 'get',
+  readPath: '/api/app-releases/{app}',
+  incrementPath: '/api/app-releases/{app}/update',
   retryDelayMs: 0,
   ...o
 })
@@ -64,11 +66,13 @@ test('increment never retries a timeout', async () => {
 })
 
 test('custom routes', async () => {
-  const r = await callBuildNumber(opts({ readPath: '/api/app-releases/{app}' }))
+  const r = await callBuildNumber(opts({ readPath: '/app-releases/{app}' }))
   expect(r.buildNumber).toBeGreaterThanOrEqual(41)
   await rejects({ readPath: '/v1/app-releases/{app}' }, /does not know app/) // mock 404s unknown paths
   await rejects({ readPath: '/v1/x' }, /must contain \{app\} exactly once/)
   await rejects({ readPath: 'v1/{app}' }, /absolute path/)
   await rejects({ readPath: '/v1/../{app}' }, /absolute path/)
   await rejects({ incrementPath: '/v1/{app}/{app}', operation: 'increment', apiKey: KEY }, /exactly once/)
+  await rejects({ readPath: '' }, /read-path is required/)
+  await rejects({ incrementPath: '  ', operation: 'increment', apiKey: KEY }, /increment-path is required/)
 })

@@ -1,9 +1,6 @@
 import { BuildNumberError } from './errors.ts'
 import type { Operation, Options } from './types.ts'
 
-export const DEFAULT_READ_PATH = '/api/app-releases/{app}'
-export const DEFAULT_INCREMENT_PATH = '/api/app-releases/{app}/update'
-
 const APP_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/
 const ROUTE_PATTERN = /^\/[A-Za-z0-9_./{}-]*$/
 const HTTPS_URL_PATTERN = /^https:\/\/[^/\s]+/
@@ -29,8 +26,8 @@ export function prepareRequest(options: Options): PreparedRequest {
 
   const route =
     operation === 'increment'
-      ? fillRoute(options.incrementPath, DEFAULT_INCREMENT_PATH, app, 'increment-path')
-      : fillRoute(options.readPath, DEFAULT_READ_PATH, app, 'read-path')
+      ? fillRoute(options.incrementPath, app, 'increment-path')
+      : fillRoute(options.readPath, app, 'read-path')
 
   return {
     operation,
@@ -76,8 +73,9 @@ function parseApiKey(apiKey: string | undefined): string {
  * Templates must be absolute paths with exactly one `{app}`; no `..`, `//`, query or fragment,
  * so a configured route can never point at another host or escape the path.
  */
-function fillRoute(template: string | undefined, fallback: string, app: string, inputName: string): string {
-  const route = template?.trim() || fallback
+function fillRoute(template: string, app: string, inputName: string): string {
+  const route = template.trim()
+  if (!route) throw new BuildNumberError(`${inputName} is required`)
   if (!ROUTE_PATTERN.test(route) || route.includes('..') || route.includes('//')) {
     throw new BuildNumberError(
       `${inputName} must be an absolute path of [A-Za-z0-9_./{}-] without '..' or '//'`

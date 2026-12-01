@@ -9,7 +9,7 @@ A GitHub Action that reads or increments an app's build number from a build-numb
 ## Requirements
 
 - A server that implements the [endpoint contract](#endpoint-contract) below. It targets Fuelrod-compatible build-number endpoints, and any service that follows the contract works.
-- By default the action calls `{base-url}/api/app-releases/...`. If your server uses other routes (for example `/v1/...`), set [`read-path` and `increment-path`](#custom-routes).
+- You must provide `read-path` and `increment-path` route templates (each must contain `{app}` once). Use the exact routes your server exposes.
 - For `increment`: an API key that has the **`ci-release`** ability, sent as the `X-Api-Key` header.
 - The app must already exist on the server.
 
@@ -17,25 +17,29 @@ A GitHub Action that reads or increments an app's build number from a build-numb
 
 ```yaml
 - id: build
-  uses: masgeek/build-number-action@2.0.0
+  uses: masgeek/build-number-action@3.0.0
   with:
     base-url: ${{ vars.BUILD_NUMBER_URL }}
     app: android
     operation: increment
     api-key: ${{ secrets.BUILD_NUMBER_API_KEY }}
+    read-path: /app-releases/{app}
+    increment-path: /app-releases/{app}/update
 
 - run: echo "Building #${{ steps.build.outputs.build-number }}"
 ```
 
 ## Endpoint contract
 
-Anyone can implement a compatible server. `base-url` is the site root; the action appends the route templates (defaults below, configurable with `read-path` and `increment-path`). Increment is **POST only**; a server need not accept GET on the update path. `{app}` matches `[A-Za-z0-9_.-]{1,100}` and is compared case-insensitively.
+Anyone can implement a compatible server. `base-url` is the site root; the action appends the `read-path`/`increment-path` templates you provide. Increment is **POST only**; a server need not accept GET on the update path. `{app}` matches `[A-Za-z0-9_.-]{1,100}` and is compared case-insensitively.
 
-|                          | Read                                    | Increment                                                  |
-| ------------------------ | --------------------------------------- | ---------------------------------------------------------- |
-| Request (default routes) | `GET {base-url}/api/app-releases/{app}` | `POST {base-url}/api/app-releases/{app}/update`            |
-| Auth                     | none                                    | header `X-Api-Key: <key>` with the `ci-release` ability    |
-| Success                  | `200` JSON object                       | `200` JSON object (the new state; the bump must be atomic) |
+|         | Read                        | Increment                                                  |
+| ------- | --------------------------- | ---------------------------------------------------------- |
+| Request | `GET {base-url}{read-path}` | `POST {base-url}{increment-path}`                          |
+| Auth    | none                        | header `X-Api-Key: <key>` with the `ci-release` ability    |
+| Success | `200` JSON object           | `200` JSON object (the new state; the bump must be atomic) |
+
+Example templates: `/app-releases/{app}` and `/app-releases/{app}/update` (or `/api/app-releases/{app}` depending on your server).
 
 Success body (flat object, no envelope):
 
@@ -51,25 +55,14 @@ Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown 
 
 ## Inputs
 
-| Input            | Required        | Default                          | Description                                                                                                                                                              |
-| ---------------- | --------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `base-url`       | yes             |                                  | Site root of the server, e.g. `https://builds.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
-| `app`            | yes             |                                  | App name as registered on the server. Case-insensitive; must match `[A-Za-z0-9_.-]{1,100}`.                                                                              |
-| `operation`      | no              | `get`                            | `get` or `increment` (case-insensitive).                                                                                                                                 |
-| `read-path`      | no              | `/api/app-releases/{app}`        | Route template for `get`. `{app}` is replaced by the app name. Example: `/v1/app-releases/{app}`.                                                                        |
-| `increment-path` | no              | `/api/app-releases/{app}/update` | Route template for `increment` (POST). Example: `/v1/app-releases/{app}/update`.                                                                                         |
-| `api-key`        | for `increment` |                                  | API key with the `ci-release` ability. Store it as a secret.                                                                                                             |
-
-### Custom routes
-
-The routes default to the `/api/app-releases/...` layout, but your server can use any paths. Set the templates (they must start with `/` and contain `{app}` once):
-
-```yaml
-with:
-  base-url: https://api.example.com
-  read-path: /v1/app-releases/{app}
-  increment-path: /v1/app-releases/{app}/update
-```
+| Input            | Required        | Default | Description                                                                                                                                                              |
+| ---------------- | --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `base-url`       | yes             |         | Site root of the server, e.g. `https://builds.example.com`. Must be `https://` (plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing). |
+| `app`            | yes             |         | App name as registered on the server. Case-insensitive; must match `[A-Za-z0-9_.-]{1,100}`.                                                                              |
+| `operation`      | no              | `get`   | `get` or `increment` (case-insensitive).                                                                                                                                 |
+| `read-path`      | yes             |         | Route template for `get`. Must start with `/` and contain `{app}` once, e.g. `/app-releases/{app}`.                                                                      |
+| `increment-path` | yes             |         | Route template for `increment` (POST). Must start with `/` and contain `{app}` once, e.g. `/app-releases/{app}/update`.                                                  |
+| `api-key`        | for `increment` |         | API key with the `ci-release` ability. Store it as a secret.                                                                                                             |
 
 ## Outputs
 
@@ -101,12 +94,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: build
-        uses: masgeek/build-number-action@2.0.0
+        uses: masgeek/build-number-action@3.0.0
         with:
           base-url: ${{ vars.BUILD_NUMBER_URL }}
           app: android
           operation: increment
           api-key: ${{ secrets.BUILD_NUMBER_API_KEY }}
+          read-path: /app-releases/{app}
+          increment-path: /app-releases/{app}/update
 
       - uses: actions/setup-java@v4
         with:
@@ -127,15 +122,15 @@ For read-only checks (for example a pull-request job that compares the build to 
 
 The step fails (non-zero exit, `::error::` annotation) on:
 
-| Situation                                                                                                                           | Message gist                                                                           |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Invalid input (bad `app`, non-HTTPS `base-url`, unknown `operation`, bad `read-path`/`increment-path`, missing key for `increment`) | The offending input is named.                                                          |
-| HTTP 401 / 403                                                                                                                      | The key was rejected or lacks the `ci-release` ability.                                |
-| HTTP 404                                                                                                                            | The app is unknown to the server.                                                      |
-| HTTP 429                                                                                                                            | Throttled after all attempts.                                                          |
-| Other non-200, or a redirect                                                                                                        | The status code, plus the server's short `message` if any. Redirects are not followed. |
-| Unreachable host or timeout                                                                                                         | Could not reach the server.                                                            |
-| HTTP 200 that is not the expected JSON                                                                                              | Usually a wrong `base-url` (for example an HTML login page).                           |
+| Situation                                                                                                                                          | Message gist                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Invalid input (bad `app`, non-HTTPS `base-url`, unknown `operation`, missing/invalid `read-path` or `increment-path`, missing key for `increment`) | The offending input is named.                                                          |
+| HTTP 401 / 403                                                                                                                                     | The key was rejected or lacks the `ci-release` ability.                                |
+| HTTP 404                                                                                                                                           | The app is unknown to the server.                                                      |
+| HTTP 429                                                                                                                                           | Throttled after all attempts.                                                          |
+| Other non-200, or a redirect                                                                                                                       | The status code, plus the server's short `message` if any. Redirects are not followed. |
+| Unreachable host or timeout                                                                                                                        | Could not reach the server.                                                            |
+| HTTP 200 that is not the expected JSON                                                                                                             | Usually a wrong `base-url` (for example an HTML login page).                           |
 
 Only the server's short `message` field is ever printed, never the raw response body.
 

@@ -47,6 +47,8 @@ jobs:
         with:
           base-url: http://127.0.0.1:18765
           app: Android
+          read-path: /api/app-releases/{app}
+          increment-path: /api/app-releases/{app}/update
       - id: inc
         uses: ./
         with:
@@ -54,6 +56,8 @@ jobs:
           app: android
           operation: increment
           api-key: test-key-123
+          read-path: /api/app-releases/{app}
+          increment-path: /api/app-releases/{app}/update
       - name: Assert outputs
         shell: bash
         run: |
@@ -68,6 +72,8 @@ jobs:
           app: android
           operation: increment
           api-key: wrong
+          read-path: /api/app-releases/{app}
+          increment-path: /api/app-releases/{app}/update
       - name: Bad key must fail the step
         shell: bash
         run: '[ "${{ steps.bad.outcome }}" = failure ]'
