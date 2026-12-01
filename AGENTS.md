@@ -4,7 +4,7 @@
 
 - Single Node 24 TypeScript GitHub Action; no workspace packages (`pnpm-workspace.yaml` only permits the esbuild build script).
 - `src/main.ts` is the action adapter: reads inputs/env, masks the API key, sets outputs. The pure core is split by job: `request.ts` (input validation, routes, headers), `build-number.ts` (send, safe retries, map status to result/error), `response.ts` (response parsing, server message), `types.ts`, `errors.ts`. Keep runner side effects in `main.ts`.
-- `action.yml` runs the committed `dist/index.cjs`, not `src/`. After any `src/` change, run `pnpm build` and commit `dist/index.cjs`; CI fails on `git diff --exit-code -- dist`.
+- `action.yml` runs the committed `dist/index.cjs`, not `src/`. A Husky pre-commit hook (`.husky/pre-commit`, installed by `pnpm install` via `prepare`) rebuilds and stages `dist/index.cjs` when a commit touches `src/`, `package.json`, the lockfile or `tsconfig.json`; if hooks are skipped, run `pnpm build` and commit `dist/index.cjs`; CI fails on `git diff --exit-code -- dist`.
 - Action contract changes touch three places: `action.yml`, `src/main.ts`, and `README.md`.
 
 ## Commands and verification

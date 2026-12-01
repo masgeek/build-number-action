@@ -163,7 +163,7 @@ pnpm format    # apply prettier
 pnpm build     # bundle src/ into dist/index.cjs
 ```
 
-`dist/index.cjs` is what runs on GitHub, so rebuild and commit it with every source change. The `ci` workflow fails if `dist/` is out of date.
+`dist/index.cjs` is what runs on GitHub. After `pnpm install`, a Husky pre-commit hook rebuilds and stages it automatically whenever a commit touches `src/`, `package.json`, `pnpm-lock.yaml` or `tsconfig.json`, so you can't forget; run `pnpm build` yourself if you bypass hooks. The `ci` workflow fails if `dist/` is out of date.
 
 ## Versioning and releases
 

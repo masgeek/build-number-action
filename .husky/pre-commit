@@ -1,0 +1,7 @@
+# Rebuild and stage dist/index.cjs whenever the inputs to the bundle are part of the commit,
+# so the committed bundle can never be stale. CI still fails if it is (e.g. with --no-verify).
+if git diff --cached --name-only | grep -qE '^(src/|package\.json|pnpm-lock\.yaml|tsconfig\.json)'; then
+  echo "pre-commit: rebuilding dist/index.cjs"
+  pnpm build || exit 1
+  git add dist/index.cjs
+fi
