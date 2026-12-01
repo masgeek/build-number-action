@@ -19890,6 +19890,71 @@ async function pRetry(input, options = {}) {
   throw new Error("Retry attempts exhausted without throwing an error.");
 }
 
+// src/errors.ts
+var BuildNumberError = class extends Error {
+};
+
+// src/request.ts
+var DEFAULT_READ_PATH = "/api/app-releases/{app}";
+var DEFAULT_INCREMENT_PATH = "/api/app-releases/{app}/update";
+var APP_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
+var ROUTE_PATTERN = /^\/[A-Za-z0-9_./{}-]*$/;
+var HTTPS_URL_PATTERN = /^https:\/\/[^/\s]+/;
+var LOOPBACK_HTTP_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/;
+function prepareRequest(options) {
+  const operation = parseOperation(options.operation);
+  const app = parseApp(options.app);
+  const baseUrl = parseBaseUrl(options.baseUrl);
+  const headers = { Accept: "application/json" };
+  if (operation === "increment") {
+    headers["X-Api-Key"] = parseApiKey(options.apiKey);
+  }
+  const route = operation === "increment" ? fillRoute(options.incrementPath, DEFAULT_INCREMENT_PATH, app, "increment-path") : fillRoute(options.readPath, DEFAULT_READ_PATH, app, "read-path");
+  return {
+    operation,
+    method: operation === "increment" ? "POST" : "GET",
+    url: `${baseUrl}${route}`,
+    headers
+  };
+}
+function parseOperation(value) {
+  const operation = value.trim().toLowerCase();
+  if (operation !== "get" && operation !== "increment") {
+    throw new BuildNumberError("operation must be 'get' or 'increment'");
+  }
+  return operation;
+}
+function parseApp(app) {
+  if (!app) throw new BuildNumberError("app is required");
+  if (!APP_NAME_PATTERN.test(app)) throw new BuildNumberError("app must match [A-Za-z0-9_.-]{1,100}");
+  return app;
+}
+function parseBaseUrl(value) {
+  if (!value) throw new BuildNumberError("base-url is required");
+  const baseUrl = value.trim().replace(/\/+$/, "");
+  if (!HTTPS_URL_PATTERN.test(baseUrl) && !LOOPBACK_HTTP_PATTERN.test(baseUrl)) {
+    throw new BuildNumberError("base-url must be an https:// URL");
+  }
+  return baseUrl;
+}
+function parseApiKey(apiKey) {
+  if (!apiKey) throw new BuildNumberError("api-key is required for increment");
+  if (/[\r\n]/.test(apiKey)) throw new BuildNumberError("api-key contains invalid characters");
+  return apiKey;
+}
+function fillRoute(template, fallback, app, inputName) {
+  const route = template?.trim() || fallback;
+  if (!ROUTE_PATTERN.test(route) || route.includes("..") || route.includes("//")) {
+    throw new BuildNumberError(
+      `${inputName} must be an absolute path of [A-Za-z0-9_./{}-] without '..' or '//'`
+    );
+  }
+  if (route.split("{app}").length !== 2) {
+    throw new BuildNumberError(`${inputName} must contain {app} exactly once`);
+  }
+  return route.replace("{app}", app);
+}
+
 // node_modules/.pnpm/valibot@1.5.0_typescript@5.9.3/node_modules/valibot/dist/index.mjs
 var store$4;
 var DEFAULT_CONFIG = {
@@ -20171,167 +20236,190 @@ function safeParse(schema, input, config$1) {
   };
 }
 
-// src/build-number.ts
-var BuildNumberError = class extends Error {
-};
-var APP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
-var LOOPBACK_HTTP_RE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/;
-var NOT_PROCESSED = /* @__PURE__ */ new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"]);
-function validate(o) {
-  const op = o.operation.trim().toLowerCase();
-  if (op !== "get" && op !== "increment") throw new BuildNumberError("operation must be 'get' or 'increment'");
-  if (!o.baseUrl) throw new BuildNumberError("base-url is required");
-  if (!o.app) throw new BuildNumberError("app is required");
-  if (!APP_RE.test(o.app)) throw new BuildNumberError("app must match [A-Za-z0-9_.-]{1,100}");
-  const base = o.baseUrl.trim().replace(/\/+$/, "");
-  if (!/^https:\/\/[^/\s]+/.test(base) && !LOOPBACK_HTTP_RE.test(base))
-    throw new BuildNumberError("base-url must be an https:// URL");
-  if (op === "increment") {
-    if (!o.apiKey) throw new BuildNumberError("api-key is required for increment");
-    if (/[\r\n]/.test(o.apiKey)) throw new BuildNumberError("api-key contains invalid characters");
-  }
-  const url = `${base}/app-releases/${o.app}${op === "increment" ? "/update" : ""}`;
-  return { op, url };
+// src/response.ts
+var nonNegativeInteger = pipe(number(), integer(), minValue(0));
+var ReleaseSchema = object({
+  build_number: nonNegativeInteger,
+  min_build: nullish(nonNegativeInteger),
+  app: optional(string()),
+  updated_at: optional(string())
+});
+function sanitize(value, disallowed, maxLength) {
+  return (value ?? "").replace(disallowed, "").slice(0, maxLength);
 }
-function serverMessage(text) {
+function parseRelease(body) {
+  let json;
   try {
-    const m = JSON.parse(text).message;
-    if (typeof m === "string" && m) return ` (${m.replace(/\s+/g, " ").slice(0, 200)})`;
+    json = JSON.parse(body);
+  } catch {
+    throw new BuildNumberError("Response from the server was not JSON (HTTP 200); check base-url");
+  }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    throw new BuildNumberError("Response from the server was not a JSON object (HTTP 200); check base-url");
+  }
+  const result = safeParse(ReleaseSchema, json);
+  if (!result.success) {
+    const field = result.issues[0]?.path?.[0]?.key ?? "body";
+    throw new BuildNumberError(`Unexpected response: ${String(field)} is missing or invalid`);
+  }
+  const data = result.output;
+  return {
+    app: sanitize(data.app, /[^A-Za-z0-9_.-]/g, 100),
+    buildNumber: data.build_number,
+    minBuild: data.min_build ?? null,
+    updatedAt: sanitize(data.updated_at, /[^A-Za-z0-9:.+_ T-]/g, 64)
+  };
+}
+function serverMessage(body) {
+  try {
+    const message = JSON.parse(body).message;
+    if (typeof message === "string" && message) {
+      return ` (${message.replace(/\s+/g, " ").slice(0, 200)})`;
+    }
   } catch {
   }
   return "";
 }
-function errCode(e) {
-  const c = e;
-  return c?.cause?.code ?? c?.code ?? "";
-}
-var nonNegInt = pipe(number(), integer(), minValue(0));
-var ReleaseSchema = object({
-  build_number: nonNegInt,
-  min_build: nullish(nonNegInt),
-  app: optional(string()),
-  updated_at: optional(string())
-});
-function parseRelease(text) {
-  let j;
-  try {
-    j = JSON.parse(text);
-  } catch {
-    throw new BuildNumberError("Response from the server was not JSON (HTTP 200); check base-url");
-  }
-  if (typeof j !== "object" || j === null || Array.isArray(j))
-    throw new BuildNumberError("Response from the server was not a JSON object (HTTP 200); check base-url");
-  const parsed = safeParse(ReleaseSchema, j);
-  if (!parsed.success) {
-    const key = parsed.issues[0]?.path?.[0]?.key;
-    throw new BuildNumberError(`Unexpected response: ${String(key ?? "body")} is missing or invalid`);
-  }
-  const r = parsed.output;
-  const clean = (value, re, n) => (value ?? "").replace(re, "").slice(0, n);
-  return {
-    app: clean(r.app, /[^A-Za-z0-9_.-]/g, 100),
-    buildNumber: r.build_number,
-    minBuild: r.min_build ?? null,
-    updatedAt: clean(r.updated_at, /[^A-Za-z0-9:.+_ T-]/g, 64)
-  };
-}
-var Attempt = class extends Error {
+
+// src/build-number.ts
+var DEFAULT_MAX_ATTEMPTS = 3;
+var DEFAULT_RETRY_DELAY_MS = 2e3;
+var DEFAULT_TIMEOUT_MS = 3e4;
+var NEVER_REACHED_SERVER = /* @__PURE__ */ new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ENETUNREACH",
+  "EHOSTUNREACH"
+]);
+var RETRYABLE_READ_STATUSES = /* @__PURE__ */ new Set([500, 502, 503, 504]);
+var FailedAttempt = class extends Error {
   status;
-  failure;
-  retryable;
-  text;
-  constructor(status, failure, retryable, text = "") {
-    super(failure || `HTTP ${status}`);
-    this.status = status;
-    this.failure = failure;
-    this.retryable = retryable;
-    this.text = text;
+  // 0 when there was no HTTP response
+  reason;
+  // network error code or name, when there was no response
+  body;
+  canRetry;
+  constructor(details) {
+    super(details.reason || `HTTP ${details.status}`);
+    this.status = details.status;
+    this.reason = details.reason;
+    this.body = details.body;
+    this.canRetry = details.canRetry;
   }
 };
-async function callBuildNumber(o, log = () => {
+async function callBuildNumber(options, log = () => {
 }) {
-  const { op, url } = validate(o);
-  const headers = { Accept: "application/json" };
-  if (op === "increment") headers["X-Api-Key"] = o.apiKey;
-  const method = op === "get" ? "GET" : "POST";
-  const label = `${op} ${o.app}`;
-  const maxAttempts = o.maxAttempts ?? 3;
-  const once = async () => {
-    let status2;
-    let text2;
+  const request = prepareRequest(options);
+  const label = `${request.operation} ${options.app}`;
+  const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  const response = await sendWithRetries(request, options, log).catch((error2) => {
+    throw describeFailure(error2, label, maxAttempts);
+  });
+  return interpret(response, label, options.app);
+}
+function sendWithRetries(request, options, log) {
+  const isRead = request.operation === "get";
+  async function attempt() {
+    let response;
     try {
-      const res2 = await fetch(url, {
-        method,
-        headers,
+      const res = await fetch(request.url, {
+        method: request.method,
+        headers: request.headers,
         redirect: "manual",
-        // never forward the key to a redirect target
-        signal: AbortSignal.timeout(o.timeoutMs ?? 3e4)
+        // never forward the API key to a redirect target
+        signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
       });
-      status2 = res2.status;
-      text2 = await res2.text();
-    } catch (e) {
-      const code = errCode(e);
-      throw new Attempt(0, code || e.name || "error", NOT_PROCESSED.has(code) || op === "get");
+      response = { status: res.status, body: await res.text() };
+    } catch (error2) {
+      const code = networkErrorCode(error2);
+      const canRetry = NEVER_REACHED_SERVER.has(code) || isRead;
+      throw new FailedAttempt({
+        status: 0,
+        reason: code || error2.name || "error",
+        body: "",
+        canRetry
+      });
     }
-    if (status2 === 429) throw new Attempt(status2, "", true, text2);
-    if (op === "get" && [500, 502, 503, 504].includes(status2)) throw new Attempt(status2, "", true, text2);
-    return { status: status2, text: text2 };
-  };
-  let res;
-  try {
-    res = await pRetry(once, {
-      retries: maxAttempts - 1,
-      minTimeout: o.retryDelayMs ?? 2e3,
-      factor: 2,
-      shouldRetry: ({ error: error2 }) => error2 instanceof Attempt && error2.retryable,
-      onFailedAttempt: ({ error: error2, attemptNumber }) => log(`Attempt ${attemptNumber} failed (${error2.message}); retrying`)
-    });
-  } catch (e) {
-    if (!(e instanceof Attempt)) throw e;
-    if (e.status === 429)
-      throw new BuildNumberError(`The server throttled the request (HTTP 429) after ${maxAttempts} attempts`);
-    if (e.status)
-      throw new BuildNumberError(`The server returned HTTP ${e.status} for ${label}${serverMessage(e.text)}`);
-    throw new BuildNumberError(`Could not reach the server for ${label}: ${e.failure}`);
+    const throttled = response.status === 429;
+    const readFailedTransiently = isRead && RETRYABLE_READ_STATUSES.has(response.status);
+    if (throttled || readFailedTransiently) {
+      throw new FailedAttempt({ status: response.status, reason: "", body: response.body, canRetry: true });
+    }
+    return response;
   }
-  const { status, text } = res;
-  switch (true) {
-    case status === 200:
-      return parseRelease(text);
-    case (status === 401 || status === 403):
-      throw new BuildNumberError(
-        `The server rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${serverMessage(text)}`
-      );
-    case status === 404:
-      throw new BuildNumberError(`The server does not know app '${o.app}' (HTTP 404)${serverMessage(text)}`);
-    case (status >= 300 && status < 400):
-      throw new BuildNumberError(`The server redirected (HTTP ${status}); check base-url (not followed)`);
-    default:
-      throw new BuildNumberError(`The server returned HTTP ${status} for ${label}${serverMessage(text)}`);
+  return pRetry(attempt, {
+    retries: (options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS) - 1,
+    minTimeout: options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+    factor: 2,
+    shouldRetry: ({ error: error2 }) => error2 instanceof FailedAttempt && error2.canRetry,
+    onFailedAttempt: ({ error: error2, attemptNumber }) => log(`Attempt ${attemptNumber} failed (${error2.message}); retrying`)
+  });
+}
+function networkErrorCode(error2) {
+  const e = error2;
+  return e.cause?.code ?? e.code ?? "";
+}
+function describeFailure(error2, label, maxAttempts) {
+  if (!(error2 instanceof FailedAttempt)) return error2;
+  if (error2.status === 429) {
+    return new BuildNumberError(`The server throttled the request (HTTP 429) after ${maxAttempts} attempts`);
   }
+  if (error2.status) {
+    return new BuildNumberError(
+      `The server returned HTTP ${error2.status} for ${label}${serverMessage(error2.body)}`
+    );
+  }
+  return new BuildNumberError(`Could not reach the server for ${label}: ${error2.reason}`);
+}
+function interpret({ status, body }, label, app) {
+  if (status === 200) return parseRelease(body);
+  const detail = serverMessage(body);
+  if (status === 401 || status === 403) {
+    throw new BuildNumberError(
+      `The server rejected the API key (HTTP ${status}) for ${label}; it needs the ci-release ability${detail}`
+    );
+  }
+  if (status === 404) {
+    throw new BuildNumberError(`The server does not know app '${app}' (HTTP 404)${detail}`);
+  }
+  if (status >= 300 && status < 400) {
+    throw new BuildNumberError(`The server redirected (HTTP ${status}); check base-url (not followed)`);
+  }
+  throw new BuildNumberError(`The server returned HTTP ${status} for ${label}${detail}`);
 }
 
 // src/main.ts
+function numberFromEnv(name, minimum) {
+  const raw = process.env[name];
+  if (!raw) return void 0;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= minimum ? value : void 0;
+}
 async function run() {
   const apiKey = getInput("api-key");
   if (apiKey) setSecret(apiKey);
-  const r = await callBuildNumber(
+  const release = await callBuildNumber(
     {
       baseUrl: getInput("base-url"),
       app: getInput("app"),
       operation: getInput("operation") || "get",
       apiKey: apiKey || void 0,
-      maxAttempts: Number(process.env.BUILD_NUMBER_MAX_ATTEMPTS) || void 0,
-      retryDelayMs: process.env.BUILD_NUMBER_RETRY_DELAY_MS ? Number(process.env.BUILD_NUMBER_RETRY_DELAY_MS) : void 0
+      readPath: getInput("read-path") || void 0,
+      incrementPath: getInput("increment-path") || void 0,
+      maxAttempts: numberFromEnv("BUILD_NUMBER_MAX_ATTEMPTS", 1),
+      retryDelayMs: numberFromEnv("BUILD_NUMBER_RETRY_DELAY_MS", 0)
     },
-    (m) => warning(m)
+    (message) => warning(message)
   );
-  setOutput("build-number", r.buildNumber);
-  setOutput("min-build", r.minBuild ?? "");
-  setOutput("updated-at", r.updatedAt);
-  setOutput("app", r.app);
-  info(`Build number: ${r.buildNumber}${r.minBuild != null ? ` (min supported: ${r.minBuild})` : ""}`);
+  setOutput("build-number", release.buildNumber);
+  setOutput("min-build", release.minBuild ?? "");
+  setOutput("updated-at", release.updatedAt);
+  setOutput("app", release.app);
+  const minSupported = release.minBuild === null ? "" : ` (min supported: ${release.minBuild})`;
+  info(`Build number: ${release.buildNumber}${minSupported}`);
 }
-run().catch((e) => {
-  setFailed(e instanceof BuildNumberError ? e.message : `Unexpected error: ${e.message}`);
+run().catch((error2) => {
+  const message = error2 instanceof BuildNumberError ? error2.message : `Unexpected error: ${error2.message}`;
+  setFailed(message);
 });

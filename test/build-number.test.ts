@@ -26,9 +26,12 @@ test('get', async () => {
   expect(r).toEqual({ app: 'android', buildNumber: 41, minBuild: 40, updatedAt: '2026-11-28T10:00:00+00:00' })
 })
 test('get is case-insensitive and tolerates trailing slash/operation case', async () => {
-  expect((await callBuildNumber(opts({ app: 'ANDROID', baseUrl: url + '/', operation: ' GET ' }))).buildNumber).toBe(41)
+  expect(
+    (await callBuildNumber(opts({ app: 'ANDROID', baseUrl: url + '/', operation: ' GET ' }))).buildNumber
+  ).toBe(41)
 })
-test('null min_build', async () => expect((await callBuildNumber(opts({ app: 'throttle' }))).minBuild).toBeNull()) // also 429 retry
+test('null min_build', async () =>
+  expect((await callBuildNumber(opts({ app: 'throttle' }))).minBuild).toBeNull()) // also 429 retry
 test('increment bumps exactly once', async () => {
   const before = state.increments
   expect((await callBuildNumber(opts({ operation: 'increment', apiKey: KEY }))).buildNumber).toBe(42)
@@ -47,10 +50,25 @@ test('redirect is not followed', () => rejects({ app: 'redirect' }, /redirected 
 test('bad operation', () => rejects({ operation: 'delete' }, /operation must be/))
 test('bad app', () => rejects({ app: 'a/../b' }, /app must match/))
 test('remote http rejected', () => rejects({ baseUrl: 'http://example.com' }, /must be an https/))
-test('unreachable', () => rejects({ baseUrl: 'http://127.0.0.1:1', maxAttempts: 2 }, /Could not reach the server/))
-test('key with newline rejected', () => rejects({ operation: 'increment', apiKey: 'a\nb' }, /invalid characters/))
+test('unreachable', () =>
+  rejects({ baseUrl: 'http://127.0.0.1:1', maxAttempts: 2 }, /Could not reach the server/))
+test('key with newline rejected', () =>
+  rejects({ operation: 'increment', apiKey: 'a\nb' }, /invalid characters/))
 test('increment never retries a timeout', async () => {
   const t = Date.now()
-  await rejects({ app: 'slow', operation: 'increment', apiKey: KEY, timeoutMs: 200, maxAttempts: 3 }, /Could not reach/)
+  await rejects(
+    { app: 'slow', operation: 'increment', apiKey: KEY, timeoutMs: 200, maxAttempts: 3 },
+    /Could not reach/
+  )
   expect(Date.now() - t).toBeLessThan(1500)
+})
+
+test('custom routes', async () => {
+  const r = await callBuildNumber(opts({ readPath: '/api/app-releases/{app}' }))
+  expect(r.buildNumber).toBeGreaterThanOrEqual(41)
+  await rejects({ readPath: '/v1/app-releases/{app}' }, /does not know app/) // mock 404s unknown paths
+  await rejects({ readPath: '/v1/x' }, /must contain \{app\} exactly once/)
+  await rejects({ readPath: 'v1/{app}' }, /absolute path/)
+  await rejects({ readPath: '/v1/../{app}' }, /absolute path/)
+  await rejects({ incrementPath: '/v1/{app}/{app}', operation: 'increment', apiKey: KEY }, /exactly once/)
 })
