@@ -1,0 +1,31 @@
+# AGENTS.md
+
+## Structure and entrypoints
+
+- Single Node 24 TypeScript GitHub Action; no workspace packages (`pnpm-workspace.yaml` only permits the esbuild build script).
+- `src/main.ts` is the action adapter: reads inputs/env, masks the API key, sets outputs. The pure core is split by job: `request.ts` (input validation, routes, headers), `build-number.ts` (send, safe retries, map status to result/error), `response.ts` (response parsing, server message), `types.ts`, `errors.ts`. Keep runner side effects in `main.ts`.
+- `action.yml` runs the committed `dist/index.cjs`, not `src/`. After any `src/` change, run `pnpm build` and commit `dist/index.cjs`; CI fails on `git diff --exit-code -- dist`.
+- Action contract changes touch three places: `action.yml`, `src/main.ts`, and `README.md`.
+
+## Commands and verification
+
+- Use the Node version in `.nvmrc` and pnpm 12. CI installs with `pnpm install --frozen-lockfile`.
+- Full gate: `pnpm check` (Prettier → ESLint → `tsc --noEmit` → Vitest), then `pnpm build` and `git diff --exit-code -- dist`.
+- Focused test: `pnpm exec vitest run test/build-number.test.ts -t '<pattern>'`. `pnpm test -- <args>` did not filter reliably here; use `pnpm exec`.
+- `pnpm format` applies Prettier; `.gitattributes` enforces LF line endings.
+
+## Correctness constraints
+
+- `increment` is not idempotent: retry only DNS/connection failures and HTTP 429. Never retry timeouts or 5xx increments; reads may retry 429/500/502/503/504.
+- Mask `api-key` before any other work, send `X-Api-Key` only for `increment`, and keep `fetch` redirects `manual` so the key is never forwarded.
+- Errors may print only a short server `message`, never the raw response body.
+- Hidden env overrides read by `main.ts`: `BUILD_NUMBER_MAX_ATTEMPTS` (default 3) and `BUILD_NUMBER_RETRY_DELAY_MS` (default 2000, p-retry factor 2). `timeoutMs` defaults to 30000 in core but is not an action input.
+- Routes default to `/api/app-releases/{app}` (+ `/update` for increment) and are overridable via the `read-path`/`increment-path` inputs; templates need one `{app}` and are validated in `build-number.ts`.
+- Validation lives in `build-number.ts`: HTTPS only except loopback HTTP; app must match `[A-Za-z0-9_.-]{1,100}`; a 200 response must be a flat object with non-negative integer `build_number` and nullish `min_build`.
+
+## Tests, CI, and releases
+
+- Unit tests call `callBuildNumber` directly against `test/mock.ts`; mock apps `html`, `boom`, `redirect`, `badbuild`, `flaky`, `throttle`, and `slow` drive error/retry cases.
+- E2E starts `node test/serve.ts` on port 18765 with key `test-key-123` and runs `uses: ./` from `dist/index.cjs` on Linux, macOS, and Windows.
+- `develop` is the default PR target; `main` is release-only. `next-release.yml` opens a `develop` → `main` PR and ignores `**.md`, `docs/**`, and workflow-only changes.
+- Releases are automatic from Conventional Commits; do not hand-tag. Preserve commit types when merging to `main` (merge commits, or a conventional squash title).
