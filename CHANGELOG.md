@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+_No notable changes._
+
+## [3.0.0] - 2026-12-01
+
 ### ⚠️ BREAKING CHANGES
 
 - allow custom route templates for read and increment operations — Existing server implementations that do not use the `/api` prefix will stop working unless users explicitly configure `read-path` and `increment-path`.
@@ -28,7 +32,6 @@ All notable changes to this project are documented in this file.
 
 ### 📝 Documentation
 
-- **readme:** update development and workflow documentation (973ed1a)
 - add AGENTS.md with project structure and guidelines (48a33cc)
 - clarify release process in README regarding tag creation and GitHub Release publishing (b039914)
 
