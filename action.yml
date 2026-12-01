@@ -1,4 +1,5 @@
 name: Build number
+author: masgeek
 description: Read or increment an app build number via a Fuelrod-compatible build-number endpoint (no curl in your workflow).
 branding:
   icon: hash
