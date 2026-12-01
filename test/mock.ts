@@ -16,7 +16,7 @@ export const KEY = 'test-key-123'
 /** Shared counters so tests can assert what the server saw. */
 export const state = { buildNumber: 41, increments: 0, flakyCalls: 0, throttleCalls: 0 }
 
-const ROUTE = /^\/(?:api\/)?app-releases\/([^/]+)(\/update)?$/
+const ROUTE = /^\/api\/v1\/app-releases\/([^/]+)(\/update)?$/
 const WORKING_APPS = ['android', 'flaky', 'throttle']
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
