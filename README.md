@@ -154,7 +154,7 @@ Only the server's short `message` field is ever printed, never the raw response 
 
 ## Development
 
-The Node version is pinned in `.nvmrc`.
+The Node version is pinned in `.nvmrc`. `typescript` is held below 7 until typescript-eslint supports it (see [#17](https://github.com/masgeek/build-number-action/issues/17)).
 
 ```sh
 pnpm install
@@ -169,12 +169,12 @@ pnpm build     # bundle src/ into dist/index.cjs
 
 Branches: `develop` is the default branch where work happens (open pull requests against it); `main` is the release branch and is only updated by merging `develop`.
 
-| Workflow                 | Runs on                                 | Does                                                                                                                                      |
-| ------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `_checks.yml` (reusable) | called by the ones below                | `check` (format, lint, types, tests, `dist/` is current), then `e2e` (the built action on Linux, macOS and Windows against a mock server) |
-| `ci.yml`                 | pushes to `develop`, all pull requests  | the shared checks only                                                                                                                    |
-| `next-release.yml`       | pushes to `develop` (code changes only) | opens or updates the `develop` to `main` release pull request                                                                             |
-| `release.yml`            | pushes to `main`                        | the shared checks, then `release` only if they pass                                                                                       |
+| Workflow                 | Runs on                                        | Does                                                                                                                                      |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `_checks.yml` (reusable) | called by the ones below                       | `check` (format, lint, types, tests, `dist/` is current), then `e2e` (the built action on Linux, macOS and Windows against a mock server) |
+| `ci.yml`                 | pushes to `develop`, all pull requests         | the shared checks only                                                                                                                    |
+| `next-release.yml`       | pushes to `develop` (code changes only)        | opens or updates the `develop` to `main` release pull request                                                                             |
+| `release.yml`            | pushes to `main` (not docs or `.github/` only) | the shared checks, then `release` only if they pass                                                                                       |
 
 Releases are fully automatic and follow semantic versioning. The `release` job (authenticating as a GitHub App; it needs the `APP_CLIENT_ID` variable and `APP_PRIVATE_KEY` secret) uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 
