@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# One run at a time: runs queue so the release PR is never half-updated
+concurrency:
+  group: next-release-pr
+  cancel-in-progress: false
+
+
 jobs:
   action-pull-request:
     name: Maintain release PR
@@ -21,10 +27,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-
-    concurrency:
-      group: next-release-pr-${{ github.repository }}
-      cancel-in-progress: false
 
     steps:
       - name: Checkout repository
