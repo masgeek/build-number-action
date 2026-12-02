@@ -1,5 +1,5 @@
 name: checks
-# Reusable: format/lint/types/tests/dist check, then the built action end to end on 3 OSes.
+# Reusable: format/lint/types/tests/dist check, then the built action end to end against the mock server.
 # Called by ci.yml (develop, pull requests) and release.yml (main).
 on:
   workflow_call:
@@ -25,7 +25,7 @@ jobs:
         run: git diff --exit-code -- dist
 
   e2e:
-    # Runs the built action (dist/index.js) against the mock server on each OS.
+    # Runs the built action (dist/index.cjs) against the mock server.
     needs: check
     strategy:
       fail-fast: false
