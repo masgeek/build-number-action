@@ -58,6 +58,9 @@ export async function callBuildNumber(
   log: (message: string) => void = () => {}
 ): Promise<Release> {
   const request = prepareRequest(options)
+  const debug = options.debug ?? (() => {})
+  debug(`${request.method} ${request.url}`)
+  debug(`Headers sent: ${Object.keys(request.headers).join(', ')}`)
   const label = `${request.operation} ${options.app}`
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
 
@@ -76,8 +79,13 @@ function sendWithRetries(
 ): Promise<ServerResponse> {
   const isRead = request.operation === 'get'
 
+  const debug = options.debug ?? (() => {})
+  let attemptNumber = 0
+
   async function attempt(): Promise<ServerResponse> {
     let response: ServerResponse
+    const startedAt = Date.now()
+    debug(`Attempt ${++attemptNumber}: ${request.method} ${request.url}`)
     try {
       const res = await fetch(request.url, {
         method: request.method,
@@ -86,10 +94,17 @@ function sendWithRetries(
         signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
       })
       response = { status: res.status, body: await res.text() }
+      debug(
+        `Attempt ${attemptNumber}: HTTP ${res.status} in ${Date.now() - startedAt} ms, ` +
+          `${res.headers.get('content-type') ?? 'no content-type'}, ${response.body.length} bytes`
+      )
     } catch (error) {
       const code = networkErrorCode(error)
       // A timeout or reset is ambiguous: the increment may have been applied.
       const canRetry = NEVER_REACHED_SERVER.has(code) || isRead
+      debug(
+        `Attempt ${attemptNumber}: no response (${code || (error as Error).name}), retryable: ${canRetry}`
+      )
       throw new FailedAttempt({
         status: 0,
         reason: code || (error as Error).name || 'error',

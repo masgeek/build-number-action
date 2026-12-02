@@ -20,6 +20,8 @@ export interface Options {
   retryDelayMs?: number
   /** Timeout for a single attempt in ms. Default: 30000 */
   timeoutMs?: number
+  /** Receives diagnostic lines (never secrets or response bodies). Default: ignored. */
+  debug?: (message: string) => void
 }
 
 /** The server's answer, validated and sanitized. */

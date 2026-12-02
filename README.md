@@ -63,6 +63,7 @@ Errors use JSON bodies of the form `{ "message": "..." }`: `404` for an unknown 
 | `read-path`      | yes             |         | Route template for `get`. Must start with `/` and contain `{app}` once, e.g. `/api/v1/app-releases/{app}`.                                                               |
 | `increment-path` | yes             |         | Route template for `increment` (POST). Must start with `/` and contain `{app}` once, e.g. `/api/v1/app-releases/{app}/update`.                                           |
 | `api-key`        | for `increment` |         | API key with the `ci-release` ability. Store it as a secret.                                                                                                             |
+| `debug`          | no              | `false` | `true` prints diagnostic lines (URL, header names, status, timing, key length). Never secrets or bodies.                                                                 |
 
 ## Outputs
 
@@ -134,6 +135,10 @@ The step fails (non-zero exit, `::error::` annotation) on:
 
 Only the server's short `message` field is ever printed, never the raw response body.
 
+## Debug logging
+
+Set `debug: true` on the step to print extra lines in the normal log (without it they appear only when GitHub debug logging is on: **Enable debug logging** on a re-run, or the `ACTIONS_STEP_DEBUG` secret): the method and URL, the header names sent, each attempt's HTTP status, duration, content type and body size, and the length of the API key. Secrets and response bodies are never logged. An `api-key` that looks like an unevaluated `secrets.NAME` expression always produces a warning.
+
 ## Retries
 
 - `get`: up to 3 attempts on connection errors, timeouts, HTTP 429 and 500/502/503/504, with a growing delay.
@@ -170,6 +175,7 @@ Branches: `develop` is the default branch where work happens (open pull requests
 | `validate.yml`                  | pushes to `develop`, all pull requests         | the shared checks only                                                                                                 |
 | `release-pr.yml`                | after `Validate` passes on a `develop` push    | opens or updates the `develop` to `main` release pull request                                                          |
 | `publish-release.yml`           | pushes to `main` (not docs or `.github/` only) | the shared checks, then `release` only if they pass                                                                    |
+| `smoke-test.yml`                | pushes to `develop`, manual                    | reads and increments the `demo` app on the real server with the action from the checkout                               |
 
 Releases are fully automatic and follow semantic versioning. The `release` job (authenticating as a GitHub App; it needs the `APP_CLIENT_ID` variable and `APP_PRIVATE_KEY` secret) uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 

@@ -24,6 +24,10 @@ inputs:
   api-key:
     description: API key with the ci-release ability. Required for increment.
     required: false
+  debug:
+    description: "Set to true to print diagnostic lines (URL, header names, status, timing) in the log"
+    required: false
+    default: "false"
 outputs:
   build-number:
     description: Current build number (after increment when operation=increment)
