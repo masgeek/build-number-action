@@ -5,7 +5,7 @@
 - Single Node 24 TypeScript GitHub Action; no workspace packages (`pnpm-workspace.yaml` only permits the esbuild build script).
 - `src/main.ts` is the action adapter: reads inputs/env, masks the API key, sets outputs. The pure core is split by job: `request.ts` (input validation, routes, headers), `build-number.ts` (send, safe retries, map status to result/error), `response.ts` (response parsing, server message), `types.ts`, `errors.ts`. Keep runner side effects in `main.ts`.
 - `action.yml` runs the committed `dist/index.cjs`, not `src/`. A Husky pre-commit hook (`.husky/pre-commit`, installed by `pnpm install` via `prepare`) rebuilds and stages `dist/index.cjs` when a commit touches `src/`, `package.json`, the lockfile or `tsconfig.json`; if hooks are skipped, run `pnpm build` and commit `dist/index.cjs`; CI fails on `git diff --exit-code -- dist`.
-- Action contract changes touch `action.yml`, `src/main.ts`, `README.md`, tests, and `.github/workflows/_checks.yml`.
+- Action contract changes touch `action.yml`, `src/main.ts`, `README.md`, tests, and `.github/workflows/quality-checks.yml`.
 
 ## Commands and verification
 
@@ -26,6 +26,6 @@
 ## Tests, CI, and releases
 
 - Unit tests call `callBuildNumber` directly against `test/mock.ts`; mock apps `html`, `boom`, `redirect`, `badbuild`, `flaky`, `throttle`, and `slow` drive error/retry cases.
-- E2E starts `node test/serve.ts` on port 18765 with key `test-key-123` and runs `uses: ./` from `dist/index.cjs` on Linux (the matrix is ubuntu-latest only).
-- `develop` is the default PR target; `main` is release-only. `next-release.yml` opens or updates the `develop` → `main` PR only after `ci` succeeds on a `develop` push (`workflow_run`), or on manual dispatch.
+- E2E starts `node test/serve.ts` on port 18765 with key `test-key-123` and runs `uses: ./` from `dist/index.cjs` on ubuntu-latest.
+- `develop` is the default PR target; `main` is release-only. `release-pr.yml` opens or updates the `develop` → `main` PR only after the `Validate` workflow (`validate.yml`) succeeds on a `develop` push (`workflow_run`), or on manual dispatch.
 - Releases are automatic from Conventional Commits; do not hand-tag. Preserve commit types when merging to `main` (merge commits, or a conventional squash title).

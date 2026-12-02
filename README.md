@@ -158,18 +158,18 @@ pnpm format    # apply prettier
 pnpm build     # bundle src/ into dist/index.cjs
 ```
 
-`dist/index.cjs` is what runs on GitHub. After `pnpm install`, a Husky pre-commit hook rebuilds and stages it automatically whenever a commit touches `src/`, `package.json`, `pnpm-lock.yaml` or `tsconfig.json`, so you can't forget; run `pnpm build` yourself if you bypass hooks. The `ci` workflow fails if `dist/` is out of date.
+`dist/index.cjs` is what runs on GitHub. After `pnpm install`, a Husky pre-commit hook rebuilds and stages it automatically whenever a commit touches `src/`, `package.json`, `pnpm-lock.yaml` or `tsconfig.json`, so you can't forget; run `pnpm build` yourself if you bypass hooks. The `Validate` workflow fails if `dist/` is out of date.
 
 ## Versioning and releases
 
 Branches: `develop` is the default branch where work happens (open pull requests against it); `main` is the release branch and is only updated by merging `develop`.
 
-| Workflow                 | Runs on                                        | Does                                                                                                                   |
-| ------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `_checks.yml` (reusable) | called by the ones below                       | `check` (format, lint, types, tests, `dist/` is current), then `e2e` (the built action on Linux against a mock server) |
-| `ci.yml`                 | pushes to `develop`, all pull requests         | the shared checks only                                                                                                 |
-| `next-release.yml`       | after `ci` passes on a `develop` push          | opens or updates the `develop` to `main` release pull request                                                          |
-| `release.yml`            | pushes to `main` (not docs or `.github/` only) | the shared checks, then `release` only if they pass                                                                    |
+| Workflow                        | Runs on                                        | Does                                                                                                                   |
+| ------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `quality-checks.yml` (reusable) | called by the ones below                       | `check` (format, lint, types, tests, `dist/` is current), then `e2e` (the built action on Linux against a mock server) |
+| `validate.yml`                  | pushes to `develop`, all pull requests         | the shared checks only                                                                                                 |
+| `release-pr.yml`                | after `Validate` passes on a `develop` push    | opens or updates the `develop` to `main` release pull request                                                          |
+| `publish-release.yml`           | pushes to `main` (not docs or `.github/` only) | the shared checks, then `release` only if they pass                                                                    |
 
 Releases are fully automatic and follow semantic versioning. The `release` job (authenticating as a GitHub App; it needs the `APP_CLIENT_ID` variable and `APP_PRIVATE_KEY` secret) uses [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) to work out the next version from [Conventional Commits](https://www.conventionalcommits.org):
 
@@ -180,7 +180,7 @@ Releases are fully automatic and follow semantic versioning. The `release` job (
 | `feat!:` or a `BREAKING CHANGE:` footer     | major   |
 | `docs:`, `test:`, `ci:`, `chore:`, `style:` | none    |
 
-A release creates an annotated tag (`1.2.3`, no `v` prefix) and publishes a GitHub Release with the changelog (tag action plus `ncipollo/release-action`). Floating major tags are not moved. Nobody tags by hand; to ship, merge `develop` into `main`, and use merge commits (not squash) or squash with a conventional title so the commit types survive.
+A release creates an annotated tag (`1.2.3`, no `v` prefix) and publishes a GitHub Release with the changelog (both from `masgeek/github-tag-action`). Floating major tags are not moved. Nobody tags by hand; to ship, merge `develop` into `main`, and use merge commits (not squash) or squash with a conventional title so the commit types survive.
 
 ## License
 
