@@ -1,4 +1,3 @@
-
 ## Next release
 
 Automated pull request from `develop` into `main`.

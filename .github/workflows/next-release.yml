@@ -1,4 +1,3 @@
-
 name: NextRelease
 
 on:
@@ -45,7 +44,6 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
           permission-issues: write
-
 
       - name: Create or update release PR
         uses: devops-infra/action-pull-request@v1.4.0
