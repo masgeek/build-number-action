@@ -10,9 +10,9 @@ export interface Options {
   operation: string
   /** Needed for 'increment'. Sent as the X-Api-Key header. */
   apiKey?: string
-  /** Route template for 'get'. Must include {app}, e.g. /api/v1/app-releases/{app}. */
+  /** Route template for 'get'. Must include {app}, e.g. /v1/app-releases/{app}. */
   readPath: string
-  /** Route template for 'increment' (POST). Must include {app}, e.g. /api/v1/app-releases/{app}/update. */
+  /** Route template for 'increment' (POST). Must include {app}, e.g. /v1/app-releases/{app}/update. */
   incrementPath: string
   /** Total attempts including the first. Default: 3 */
   maxAttempts?: number
