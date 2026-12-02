@@ -16,7 +16,6 @@ concurrency:
   group: next-release-pr
   cancel-in-progress: false
 
-
 jobs:
   action-pull-request:
     name: Maintain release PR
