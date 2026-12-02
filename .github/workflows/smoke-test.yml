@@ -1,0 +1,53 @@
+name: Smoke test
+# Runs the action from this checkout (the committed dist/index.cjs) against the real server,
+# using the `demo` app, on every push to develop.
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-test
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    name: Read and increment the demo app
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the demo build number
+        id: before
+        uses: ./
+        with:
+          base-url: ${{ vars.DEMO_BASE_URL }}
+          app: demo
+          read-path: /v1/app-releases/{app}
+          increment-path: /v1/app-releases/{app}/update
+          debug: true
+
+      - name: Increment the demo build number
+        id: after
+        uses: ./
+        with:
+          base-url: ${{ vars.DEMO_BASE_URL }}
+          app: demo
+          operation: increment
+          api-key: ${{ secrets.FUELROD_API_KEY }}
+          read-path: /v1/app-releases/{app}
+          increment-path: /v1/app-releases/{app}/update
+          debug: true
+
+      - name: Build number must have gone up
+        shell: bash
+        env:
+          BEFORE: ${{ steps.before.outputs.build-number }}
+          AFTER: ${{ steps.after.outputs.build-number }}
+        run: |
+          echo "demo: $BEFORE -> $AFTER"
+          [ "$AFTER" -gt "$BEFORE" ]

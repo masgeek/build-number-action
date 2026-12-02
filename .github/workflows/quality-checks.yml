@@ -45,6 +45,7 @@ jobs:
         with:
           base-url: http://127.0.0.1:18765
           app: Android
+          debug: true
           read-path: /api/v1/app-releases/{app}
           increment-path: /api/v1/app-releases/{app}/update
       - id: inc
