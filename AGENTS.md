@@ -27,5 +27,5 @@
 
 - Unit tests call `callBuildNumber` directly against `test/mock.ts`; mock apps `html`, `boom`, `redirect`, `badbuild`, `flaky`, `throttle`, and `slow` drive error/retry cases.
 - E2E starts `node test/serve.ts` on port 18765 with key `test-key-123` and runs `uses: ./` from `dist/index.cjs` on Linux (the matrix is ubuntu-latest only).
-- `develop` is the default PR target; `main` is release-only. `next-release.yml` opens a `develop` → `main` PR and ignores `**.md`, `docs/**`, and workflow-only changes.
+- `develop` is the default PR target; `main` is release-only. `next-release.yml` opens or updates the `develop` → `main` PR only after `ci` succeeds on a `develop` push (`workflow_run`), or on manual dispatch.
 - Releases are automatic from Conventional Commits; do not hand-tag. Preserve commit types when merging to `main` (merge commits, or a conventional squash title).

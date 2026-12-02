@@ -2,13 +2,11 @@ name: NextRelease
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - develop
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - ".github/workflows/**"
+  workflow_run:
+    # Only after the ci workflow (format, lint, types, tests, dist, e2e) has finished.
+    workflows: [ci]
+    types: [completed]
+    branches: [develop]
 
 permissions:
   contents: read
@@ -16,7 +14,7 @@ permissions:
 jobs:
   action-pull-request:
     name: Maintain release PR
-    if: github.event_name == 'workflow_dispatch' || github.event.deleted == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
