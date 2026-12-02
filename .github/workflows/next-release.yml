@@ -1,3 +1,4 @@
+
 name: NextRelease
 
 on:
@@ -9,32 +10,52 @@ on:
       - "docs/**"
       - ".github/workflows/**"
 
+permissions:
+  contents: read
+
 jobs:
   action-pull-request:
+    name: Maintain release PR
+    if: github.event.deleted == false
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+
     permissions:
       contents: read
       pull-requests: write
+
     concurrency:
-      cancel-in-progress: true
-      group: next-release-pr
+      group: next-release-pr-${{ github.repository }}
+      cancel-in-progress: false
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          ref: develop
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Create pull request
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: write
+
+
+      - name: Create or update release PR
         uses: devops-infra/action-pull-request@v1.4.0
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          title: "Next release"
+          github_token: ${{ steps.app-token.outputs.token }}
+          source_branch: develop
+          target_branch: main
+          title: "chore(release): prepare next release"
+          template: .github/PULL_REQUEST_TEMPLATE/release.md
+          get_diff: true
           reviewer: ${{ github.actor }}
           assignee: ${{ github.actor }}
-          target_branch: main
           label: release
-          old_string: "**Write you description here**"
-          body: "${{ github.event.head_commit.message }}"
-          new_string: "${{ github.event.head_commit.message }}"
-          get_diff: false
