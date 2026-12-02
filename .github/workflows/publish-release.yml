@@ -1,4 +1,4 @@
-name: release
+name: Publish release
 # main is the release branch (updated by merging develop). Runs the shared checks, then,
 # only if they pass, releases automatically: the next version comes from Conventional
 # Commits, tags have no "v" prefix, and a GitHub Release is published. No manual tagging.
@@ -20,9 +20,11 @@ concurrency:
 
 jobs:
   checks:
-    uses: ./.github/workflows/_checks.yml
+    name: Quality checks
+    uses: ./.github/workflows/quality-checks.yml
 
   release:
+    name: Tag and publish release
     needs: checks
     runs-on: ubuntu-latest
     permissions:
@@ -52,15 +54,3 @@ jobs:
           extended_release_rules: true # also: accessibility/removal → minor; security/refactor/build → patch
           fetch_all_tags: true
           create_release: true # GitHub Release with the changelog as its body
-
-      - name: Create a GitHub release
-        uses: ncipollo/release-action@v1.21.0
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          tag: ${{ steps.tag_version.outputs.new_tag }}
-          name: Version ${{ steps.tag_version.outputs.new_tag }}
-          body: ${{ steps.tag_version.outputs.changelog }}
-          makeLatest: true
-          allowUpdates: true
-          generateReleaseNotes: true
-          skipIfReleaseExists: false

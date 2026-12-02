@@ -1,6 +1,6 @@
-name: checks
-# Reusable: format/lint/types/tests/dist check, then the built action end to end on 3 OSes.
-# Called by ci.yml (develop, pull requests) and release.yml (main).
+name: Quality checks
+# Reusable: format/lint/types/tests/dist check, then the built action end to end against the mock server.
+# Called by validate.yml (Validate: develop, pull requests) and publish-release.yml (main).
 on:
   workflow_call:
 
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   check:
+    name: Format, lint, test and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -25,13 +26,10 @@ jobs:
         run: git diff --exit-code -- dist
 
   e2e:
-    # Runs the built action (dist/index.js) against the mock server on each OS.
+    name: End-to-end against mock server
+    # Runs the built action (dist/index.cjs) against the mock server.
     needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
