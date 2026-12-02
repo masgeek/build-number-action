@@ -19619,6 +19619,17 @@ function getInput(name, options) {
   }
   return val.trim();
 }
+function getBooleanInput(name, options) {
+  const trueValue = ["true", "True", "TRUE"];
+  const falseValue = ["false", "False", "FALSE"];
+  const val = getInput(name, options);
+  if (trueValue.includes(val))
+    return true;
+  if (falseValue.includes(val))
+    return false;
+  throw new TypeError(`Input does not meet YAML 1.2 "Core Schema" specification: ${name}
+Support boolean input list: \`true | True | TRUE | false | False | FALSE\``);
+}
 function setOutput(name, value) {
   const filePath = process.env["GITHUB_OUTPUT"] || "";
   if (filePath) {
@@ -19630,6 +19641,9 @@ function setOutput(name, value) {
 function setFailed(message) {
   process.exitCode = ExitCode.Failure;
   error(message);
+}
+function debug(message) {
+  issueCommand("debug", {}, message);
 }
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
@@ -20310,6 +20324,10 @@ var FailedAttempt = class extends Error {
 async function callBuildNumber(options, log = () => {
 }) {
   const request = prepareRequest(options);
+  const debug2 = options.debug ?? (() => {
+  });
+  debug2(`${request.method} ${request.url}`);
+  debug2(`Headers sent: ${Object.keys(request.headers).join(", ")}`);
   const label = `${request.operation} ${options.app}`;
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const response = await sendWithRetries(request, options, log).catch((error2) => {
@@ -20319,8 +20337,13 @@ async function callBuildNumber(options, log = () => {
 }
 function sendWithRetries(request, options, log) {
   const isRead = request.operation === "get";
+  const debug2 = options.debug ?? (() => {
+  });
+  let attemptNumber = 0;
   async function attempt() {
     let response;
+    const startedAt = Date.now();
+    debug2(`Attempt ${++attemptNumber}: ${request.method} ${request.url}`);
     try {
       const res = await fetch(request.url, {
         method: request.method,
@@ -20330,9 +20353,15 @@ function sendWithRetries(request, options, log) {
         signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
       });
       response = { status: res.status, body: await res.text() };
+      debug2(
+        `Attempt ${attemptNumber}: HTTP ${res.status} in ${Date.now() - startedAt} ms, ${res.headers.get("content-type") ?? "no content-type"}, ${response.body.length} bytes`
+      );
     } catch (error2) {
       const code = networkErrorCode(error2);
       const canRetry = NEVER_REACHED_SERVER.has(code) || isRead;
+      debug2(
+        `Attempt ${attemptNumber}: no response (${code || error2.name}), retryable: ${canRetry}`
+      );
       throw new FailedAttempt({
         status: 0,
         reason: code || error2.name || "error",
@@ -20352,7 +20381,7 @@ function sendWithRetries(request, options, log) {
     minTimeout: options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
     factor: 2,
     shouldRetry: ({ error: error2 }) => error2 instanceof FailedAttempt && error2.canRetry,
-    onFailedAttempt: ({ error: error2, attemptNumber }) => log(`Attempt ${attemptNumber} failed (${error2.message}); retrying`)
+    onFailedAttempt: ({ error: error2, attemptNumber: attemptNumber2 }) => log(`Attempt ${attemptNumber2} failed (${error2.message}); retrying`)
   });
 }
 function networkErrorCode(error2) {
@@ -20398,6 +20427,11 @@ function numberFromEnv(name, minimum) {
 async function run() {
   const apiKey = getInput("api-key");
   if (apiKey) setSecret(apiKey);
+  if (/^\$\{\{|^(secrets|env|vars)\./.test(apiKey)) {
+    warning("api-key looks like an unevaluated expression; write it as ${{ secrets.NAME }}");
+  }
+  const debug2 = getBooleanInput("debug") ? info : debug;
+  debug2(`api-key: ${apiKey ? `${apiKey.length} characters` : "not set"}`);
   const release = await callBuildNumber(
     {
       baseUrl: getInput("base-url"),
@@ -20407,7 +20441,8 @@ async function run() {
       readPath: getInput("read-path"),
       incrementPath: getInput("increment-path"),
       maxAttempts: numberFromEnv("BUILD_NUMBER_MAX_ATTEMPTS", 1),
-      retryDelayMs: numberFromEnv("BUILD_NUMBER_RETRY_DELAY_MS", 0)
+      retryDelayMs: numberFromEnv("BUILD_NUMBER_RETRY_DELAY_MS", 0),
+      debug: debug2
     },
     (message) => warning(message)
   );

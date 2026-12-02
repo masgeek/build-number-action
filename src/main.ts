@@ -16,6 +16,12 @@ async function run(): Promise<void> {
   // Mask the key first so it can never appear in any later log line.
   const apiKey = core.getInput('api-key')
   if (apiKey) core.setSecret(apiKey)
+  if (/^\$\{\{|^(secrets|env|vars)\./.test(apiKey)) {
+    core.warning('api-key looks like an unevaluated expression; write it as ${{ secrets.NAME }}')
+  }
+  // With debug: true the lines show in the normal log; otherwise only when GitHub debug logging is on.
+  const debug = core.getBooleanInput('debug') ? core.info : core.debug
+  debug(`api-key: ${apiKey ? `${apiKey.length} characters` : 'not set'}`)
 
   const release = await callBuildNumber(
     {
@@ -26,7 +32,8 @@ async function run(): Promise<void> {
       readPath: core.getInput('read-path'),
       incrementPath: core.getInput('increment-path'),
       maxAttempts: numberFromEnv('BUILD_NUMBER_MAX_ATTEMPTS', 1),
-      retryDelayMs: numberFromEnv('BUILD_NUMBER_RETRY_DELAY_MS', 0)
+      retryDelayMs: numberFromEnv('BUILD_NUMBER_RETRY_DELAY_MS', 0),
+      debug
     },
     (message) => core.warning(message)
   )
