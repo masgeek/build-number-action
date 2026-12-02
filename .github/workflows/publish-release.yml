@@ -1,0 +1,56 @@
+name: Publish release
+# main is the release branch (updated by merging develop). Runs the shared checks, then,
+# only if they pass, releases automatically: the next version comes from Conventional
+# Commits, tags have no "v" prefix, and a GitHub Release is published. No manual tagging.
+on:
+  push:
+    branches: [main]
+    # Docs and GitHub config (workflows) never trigger a release.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false # never cancel a release run
+
+jobs:
+  checks:
+    name: Quality checks
+    uses: ./.github/workflows/quality-checks.yml
+
+  release:
+    name: Tag and publish release
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push tags, create the GitHub Release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Generate Tag
+        id: tag_version
+        uses: masgeek/github-tag-action@4.0.0
+        with:
+          github_token: ${{ steps.app-token.outputs.token }}
+          tag_prefix: ""
+          create_annotated_tag: true
+          default_bump: "false" # nothing releasable (docs/ci/chore only) → no tag
+          default_prerelease_bump: "false" # nothing releasable (docs/ci/chore only) → no tag
+          gitmoji: true # understand ✨ feat(x): … and 💥 breaking commits
+          extended_release_rules: true # also: accessibility/removal → minor; security/refactor/build → patch
+          fetch_all_tags: true
+          create_release: true # GitHub Release with the changelog as its body

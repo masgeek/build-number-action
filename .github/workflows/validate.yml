@@ -1,0 +1,19 @@
+name: Validate
+# Day-to-day pipeline: pushes to develop (the default branch) and every pull request.
+# Never releases; see publish-release.yml for main.
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Quality checks
+    uses: ./.github/workflows/quality-checks.yml

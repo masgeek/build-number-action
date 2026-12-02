@@ -1,0 +1,77 @@
+name: Quality checks
+# Reusable: format/lint/types/tests/dist check, then the built action end to end against the mock server.
+# Called by validate.yml (Validate: develop, pull requests) and publish-release.yml (main).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, lint, test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 12 }
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - name: dist must be committed and up to date
+        run: git diff --exit-code -- dist
+
+  e2e:
+    name: End-to-end against mock server
+    # Runs the built action (dist/index.cjs) against the mock server.
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Start mock server
+        shell: bash
+        run: |
+          node test/serve.ts > mock.log 2>&1 &
+          for i in $(seq 30); do curl -s http://127.0.0.1:18765/api/v1/app-releases/android >/dev/null && break; sleep 1; done
+      - id: get
+        uses: ./
+        with:
+          base-url: http://127.0.0.1:18765
+          app: Android
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
+      - id: inc
+        uses: ./
+        with:
+          base-url: http://127.0.0.1:18765
+          app: android
+          operation: increment
+          api-key: test-key-123
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
+      - name: Assert outputs
+        shell: bash
+        run: |
+          [ "${{ steps.get.outputs.build-number }}" = 41 ]
+          [ "${{ steps.get.outputs.min-build }}" = 40 ]
+          [ "${{ steps.inc.outputs.build-number }}" = 42 ]
+      - id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          base-url: http://127.0.0.1:18765
+          app: android
+          operation: increment
+          api-key: wrong
+          read-path: /api/v1/app-releases/{app}
+          increment-path: /api/v1/app-releases/{app}/update
+      - name: Bad key must fail the step
+        shell: bash
+        run: '[ "${{ steps.bad.outcome }}" = failure ]'
