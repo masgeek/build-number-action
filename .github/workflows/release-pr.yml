@@ -46,7 +46,7 @@ jobs:
           permission-issues: write
 
       - name: Create or update release PR
-        uses: devops-infra/action-pull-request@v1.4.0
+        uses: devops-infra/action-pull-request@v1.4.2
         with:
           github_token: ${{ steps.app-token.outputs.token }}
           source_branch: develop
